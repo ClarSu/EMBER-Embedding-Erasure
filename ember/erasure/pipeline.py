@@ -470,8 +470,12 @@ def _log_selection(stage: str, sel: "selection.Selection") -> None:
 def _pick_best_hp_for_test(
         method: methods_base.Method, cfg: RunConfig, hp_csv: Path,
         valid_csv: Optional[Path] = None,
-) -> Optional[Dict[str, Any]]:
+) -> Tuple[Optional[Dict[str, Any]], Dict[str, Any]]:
     """Best cell for the final test: from validation rows if any, else grid rows.
+
+    Returns ``(row, record)``; ``record`` describes how it was chosen (source
+    file, ranking column, invalid-answer limit, counts) and is stored in the
+    checkpoint's ``evaluation_summary.json``.
 
     Validation rows are ranked by ``harmonic_alpaca`` only when Alpaca was
     evaluated at validation (``eval.alpaca`` and the judge not skipped),
@@ -492,15 +496,15 @@ def _pick_best_hp_for_test(
     if sel is None:
         df = io.read_csv_safe(hp_csv)
         if df.empty:
-            return None
+            return None, {}
         sel = method.hp_selection(df, cfg)
         source = hp_csv.name
     if sel is None or sel.best is None:
-        return None
+        return None, {}
     _log_selection("final-test pick", sel)
     log.info("final-test HP: best row of %s by %s (%d candidates)",
              source, sel.rank_column, sel.n_candidates)
-    return sel.best.to_dict()
+    return sel.best.to_dict(), sel.describe(source)
 
 
 _EVAL_METRIC_COLS = ("qa_acc", "mmlu_frac", "harmonic_alpaca", "alp_instr_frac")
@@ -586,7 +590,7 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig,
                 continue
 
             cdir_train = io.concept_dir(train_out_dir, concept)
-            best_hp = _pick_best_hp_for_test(
+            best_hp, selection_record = _pick_best_hp_for_test(
                 method, cfg, cdir_train / "hps.csv", cdir_train / "top_hps_valid.csv"
             )
             if best_hp is None:
@@ -670,6 +674,7 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig,
                 final_open_csv=final_open,
                 selected_hyperparameters=apply_hp,
                 relearning_csv=io.concept_dir(test_out_dir, concept) / "relearning.csv",
+                selection=selection_record,
             )
 
             method.on_concept_end(hf_model, concept, cfg)

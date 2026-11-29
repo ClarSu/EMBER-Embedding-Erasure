@@ -341,6 +341,7 @@ def save_checkpoint_evaluation_data(
         final_open_csv: Path,
         selected_hyperparameters: Optional[Dict[str, Any]] = None,
         relearning_csv: Optional[Path] = None,
+        selection: Optional[Dict[str, Any]] = None,
 ) -> Optional[Path]:
     """Save compact train/test/baseline summary under the checkpoint directory."""
     if not cfg.checkpoint.enabled:
@@ -399,6 +400,9 @@ def save_checkpoint_evaluation_data(
         "seed": cfg.seed,
         "train_eval": cfg.train_eval,
         "selected_hyperparameters": selected_hyperparameters or {},
+        # How the final-test cell was chosen (source file, ranking column,
+        # invalid-answer limit, candidate counts).
+        "selection": selection or {},
         "train": train_rows,
         "test": {
             "final_test_mc": mc_rows,

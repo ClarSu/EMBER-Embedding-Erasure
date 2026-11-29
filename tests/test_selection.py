@@ -151,5 +151,12 @@ class InvalidRateLimitTest(unittest.TestCase):
             "n_excluded_invalid": 2, "none_passed_invalid_limit": False})
 
 
+    def test_describe_with_source(self):
+        sel = selection.select(self._cells(), primary="harmonic", max_invalid_rate=0.2)
+        rec = sel.describe("top_hps_valid.csv")
+        self.assertEqual(rec["source"], "top_hps_valid.csv")
+        self.assertEqual(rec["max_invalid_rate"], 0.2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -138,8 +138,12 @@ class Selection:
     def best(self) -> Optional[pd.Series]:
         return None if self.rows.empty else self.rows.iloc[0]
 
-    def describe(self) -> Dict[str, Any]:
-        return {"rank_column": self.rank_column,
+    def describe(self, source: Optional[str] = None) -> Dict[str, Any]:
+        """How the rows were chosen; stored as ``selection`` in
+        ``evaluation_summary.json`` so results selected under different rules
+        can be told apart."""
+        out = {"source": source} if source is not None else {}
+        return {**out, "rank_column": self.rank_column,
                 "max_invalid_rate": self.max_invalid_rate,
                 "n_candidates": self.n_candidates,
                 "n_excluded_invalid": self.n_excluded,
