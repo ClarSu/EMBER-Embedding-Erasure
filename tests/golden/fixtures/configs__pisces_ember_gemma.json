@@ -1612,7 +1612,6 @@
   "model_name": "google/gemma-2-2b-it",
   "overwrite": false,
   "pisces": {
-   "dtype": "bf16",
    "features_json": null,
    "ks": [
     0.95,

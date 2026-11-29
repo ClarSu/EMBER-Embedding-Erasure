@@ -148,7 +148,7 @@ Each layer range is `(layer_lo, layer_hi)` inclusive.
 
 | Parameter | Value | Source |
 |-----------|-------|--------|
-| `dtype` | `bf16` | YAML |
+| model dtype | `bf16` (fixed in code; there is no config key) | code |
 
 ---
 
@@ -173,7 +173,7 @@ The feature lists are Clara's originals. The Gemma file lists **Uranium** twice 
 
 | Parameter | Value | Source |
 |-----------|-------|--------|
-| `dtype` | `bf16` | YAML |
+| model dtype | `bf16` (fixed in code; there is no config key) | code |
 
 ---
 

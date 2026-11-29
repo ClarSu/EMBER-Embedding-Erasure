@@ -104,7 +104,6 @@ class SNMFConfig:
     out_deltas: List[float] = field(default_factory=lambda: [1.0, 4.0, 7.0, 10.0])
     layer_ranges_in: Optional[List[List[int]]] = None
     layer_ranges_out: Optional[List[List[int]]] = None
-    dtype: str = "bf16"
 
 
 class SNMFMethod(Method):

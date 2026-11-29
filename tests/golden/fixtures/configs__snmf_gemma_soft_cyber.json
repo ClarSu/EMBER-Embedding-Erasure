@@ -592,7 +592,6 @@
   "run_tests_after_train": true,
   "seed": 2042,
   "snmf": {
-   "dtype": "bf16",
    "feature_source": "all",
    "in_deltas": [
     0.25,

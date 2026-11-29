@@ -1457,7 +1457,6 @@
   "model_name": "meta-llama/Llama-3.1-8B-Instruct",
   "overwrite": false,
   "pisces": {
-   "dtype": "bf16",
    "features_json": null,
    "ks": [
     0.95,
