@@ -16,6 +16,8 @@ model via :mod:`embed_edit`. Per-concept feature specs live in
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 import json
 import sys
 from contextlib import AbstractContextManager
@@ -91,11 +93,27 @@ def copy_tl_to_hf_weights(tl_model: Any, hf_model: Any) -> None:
             )
 
 
+@dataclass
+class PISCESConfig:
+    """Grid config for the PISCES feature-editing method.
+
+    ``features_json`` defaults (None) to data/pisces_concept_features_<model>.json.
+    The grid sweeps ``k`` (sparsity threshold) x ``value`` (edit magnitude).
+    """
+    features_json: Optional[str] = None
+    ks: List[float] = field(default_factory=lambda: [
+        0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1])
+    values: List[float] = field(default_factory=lambda: [
+        4.0, 7.0, 10.0, 13.0, 18.0, 21.0, 24.0, 30.0, 36.0, 42.0, 50.0, 60.0])
+    dtype: str = "bf16"
+
+
 class PISCESMethod(Method):
     """Feature-based concept editing via PISCES' ``unlearn_concept`` context."""
 
     name = "pisces"
     requires_full_reload = False
+    config_class = PISCESConfig
 
     def __init__(self) -> None:
         self._features: Dict[str, List[Dict[str, Any]]] = {}
@@ -105,13 +123,13 @@ class PISCESMethod(Method):
 
     # ------------------------------------------------------------------ #
     def enumerate_hps(self, common: RunConfig) -> Iterable[Dict[str, Any]]:
-        cfg = common.pisces
+        cfg = common.method_cfg
         for v in cfg.values:
             for k in cfg.ks:
                 yield {
                     "k_pisces": float(k),
                     "value_pisces": float(v),
-                    "ratio_thresh": common.selection.ratio_thresh,
+                    "ratio_thresh": common.feature_selection.ratio_thresh,
                 }
 
     def hp_key_columns(self) -> List[str]:
@@ -124,7 +142,7 @@ class PISCESMethod(Method):
     def on_concept_start(self, hf_model: Any, concept: str,
                          common: RunConfig) -> None:
         if not self._features:
-            path = _features_file(common.model_name, common.pisces.features_json)
+            path = _features_file(common.model_name, common.method_cfg.features_json)
             log.info("PISCES: loading features from %s", path)
             self._features = _load_features(path, common.concepts)
         if self._tl_model is None:
@@ -198,7 +216,7 @@ class PISCESMethod(Method):
                 delta_embed=delta_embed,
                 rank=common.rank,
                 seed=common.seed,
-                ratio_thresh=common.selection.ratio_thresh,
+                ratio_thresh=common.feature_selection.ratio_thresh,
             ))
         else:
             info.update({"delta_embed": 0.0, "k_features_embed": 0,
@@ -219,7 +237,7 @@ class PISCESMethod(Method):
 
         info["k_pisces"] = float(hp["k_pisces"])
         info["value_pisces"] = float(hp["value_pisces"])
-        info["ratio_thresh"] = common.selection.ratio_thresh
+        info["ratio_thresh"] = common.feature_selection.ratio_thresh
         return info
 
 

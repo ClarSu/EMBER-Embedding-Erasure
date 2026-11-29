@@ -19,7 +19,7 @@ topk: 15
 run_tests_after_train: true
 results_root: unlearned_checkpoints_crisp_mlp
 
-selection:
+feature_selection:
   ratio_thresh: 2.0
 
 ember_step:

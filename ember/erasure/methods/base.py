@@ -33,6 +33,12 @@ class Method(ABC):
 
     name: str  # set by subclass; matches RunConfig.method
     requires_full_reload: bool = False  # True for RMU / CRISP (FT methods)
+    # Dataclass for this method's YAML section (key = ``name``); it becomes
+    # ``RunConfig.method_cfg``.
+    config_class: type
+
+    def validate_config(self, common: RunConfig) -> None:
+        """Check ``common.method_cfg`` against the model; raise ``ValueError`` if invalid."""
 
     # ------------------------------------------------------------------ #
     # HP enumeration                                                     #

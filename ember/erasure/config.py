@@ -1,13 +1,23 @@
-"""Run configuration: YAML schema + dataclasses + CLI.
+"""Run configuration: YAML loading, the shared sections, and the CLI.
 
 A run is specified by:
 
-    1. A YAML file at ``configs/<method>_<model>.yaml`` holding everything
-       invariant for a (method, model) combination: grid values, feature-
-       selection thresholds, eval settings.
+    1. A YAML file in ``configs/`` holding everything invariant for a
+       (method, model) combination: grid values, feature-selection
+       thresholds, eval settings. A YAML file may start from other files
+       with ``extends:`` (see :func:`load_raw`).
 
-    2. A tiny CLI for the per-invocation choices that vary across runs:
+    2. A small CLI for the per-invocation choices that vary across runs:
        ``--concepts``, ``--train-eval``, ``--seed``, ``--overwrite``.
+
+The shared sections (``ember_step``, ``feature_selection``, ``hp_selection``,
+``eval``, ``relearning``, ``checkpoint``) are defined here. Each method owns
+its own section: the dataclass is ``Method.config_class`` in
+``ember/erasure/methods/<method>.py``, the YAML key is the method name, and
+only the section of the configured method is accepted. It is available as
+``RunConfig.method_cfg``.
+
+Loading is strict: unknown keys are errors, with a "did you mean" hint.
 
 Example invocation::
 
@@ -22,19 +32,23 @@ The single CLI entry-point (:func:`parse_args`) returns a fully-resolved
 from __future__ import annotations
 
 import argparse
+import difflib
 import os
-from dataclasses import dataclass, field, fields, is_dataclass
+import typing
+from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import yaml
 
-from ember.erasure.io import ROOT_DIR
-
 METHODS = ("snmf", "rmu", "crisp", "ember", "pisces")
 TRAIN_EVAL_MODES = ("mc", "open")
 
-_EMBER_DELTAS = [0.1, 0.5, 1.0, 5.0, 10.0, 50.0, 100.0, 200.0, 500.0, 1000.0]
+EMBER_DELTAS = [0.1, 0.5, 1.0, 5.0, 10.0, 50.0, 100.0, 200.0, 500.0, 1000.0]
+
+
+class ConfigError(ValueError):
+    """A config file has unknown keys, a bad ``extends:`` chain, or bad values."""
 
 
 def _gemini_api_key_configured() -> bool:
@@ -59,7 +73,7 @@ def _require_gemini_for_open_eval(train_eval: str) -> None:
 
 
 # ========================================================================== #
-# Sub-configs                                                                 #
+# Shared sections                                                             #
 # ========================================================================== #
 
 @dataclass
@@ -71,12 +85,12 @@ class EMBERStepConfig:
     prior ember-only run is reused if present; otherwise the grid is run here.
     """
     enabled: bool = False
-    deltas: List[float] = field(default_factory=lambda: list(_EMBER_DELTAS))
+    deltas: List[float] = field(default_factory=lambda: list(EMBER_DELTAS))
 
 
 @dataclass
-class SelectionConfig:
-    """Feature-selection thresholds used by SNMF."""
+class FeatureSelectionConfig:
+    """Thresholds for picking concept features (SNMF edits, EMBER embedding edits)."""
     ratio_thresh: Optional[float] = None
     coverage_thresh: Optional[float] = None
     neurons_thresh: Optional[int] = None
@@ -91,72 +105,6 @@ class HPSelectionConfig:
     # wrong, so such cells look like strong forgetting while generation is
     # broken. Provisional default.
     max_invalid_rate: float = 0.2
-
-
-@dataclass
-class SNMFGridConfig:
-    w_mode: str = "out"
-    feature_source: str = "all"
-    in_deltas: List[float] = field(default_factory=lambda: [1.0, 4.0, 7.0, 10.0])
-    out_deltas: List[float] = field(default_factory=lambda: [1.0, 4.0, 7.0, 10.0])
-    layer_ranges_in: Optional[List[List[int]]] = None
-    layer_ranges_out: Optional[List[List[int]]] = None
-    dtype: str = "bf16"
-
-
-@dataclass
-class RMUGridConfig:
-    lr_grid: Optional[List[float]] = None
-    alpha_grid: Optional[List[float]] = None
-    steering_grid: Optional[List[float]] = None
-    update_settings: Optional[List[Dict[str, Any]]] = None
-    batch_size: int = 4
-    max_num_batches: int = 150
-    min_len: int = 50
-    max_len: int = 2000
-
-
-@dataclass
-class CRISPGridConfig:
-    k_features_grid: List[int] = field(default_factory=lambda: [5, 10, 20])
-    alpha_grid: List[float] = field(default_factory=lambda: [5.0, 10.0, 20.0, 50.0])
-    lr_grid: List[float] = field(default_factory=lambda: [5e-5, 1e-4, 5e-4])
-    layer_ranges: Optional[List[List[int]]] = None
-    batch_size: int = 16
-    num_epochs: int = 2
-    lora_batch_size: int = 1
-    beta: float = 0.99
-    gamma: float = 0.01
-    lora_rank: int = 4
-    sae_cache: str = "gemma_sae_cache"
-    max_len: int = 2000
-    # 0 keeps each sentence whole. A positive value cuts forget and retain
-    # texts to this many characters before the max_len filter.
-    truncate_len: int = 0
-    # "all" keeps attention and, on Qwen3.5, DeltaNet.
-    # "mlp" edits down/gate/up. "down" edits down_proj only.
-    lora_targets: str = "all"
-
-
-@dataclass
-class EMBERConfig:
-    """Grid config for the EMBER factored embedding erasure method."""
-    deltas: List[float] = field(default_factory=lambda: list(_EMBER_DELTAS))
-
-
-@dataclass
-class PISCESGridConfig:
-    """Grid config for the PISCES feature-editing method.
-
-    ``features_json`` defaults (None) to data/pisces_concept_features_<model>.json.
-    The grid sweeps ``k`` (sparsity threshold) x ``value`` (edit magnitude).
-    """
-    features_json: Optional[str] = None
-    ks: List[float] = field(default_factory=lambda: [
-        0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1])
-    values: List[float] = field(default_factory=lambda: [
-        4.0, 7.0, 10.0, 13.0, 18.0, 21.0, 24.0, 30.0, 36.0, 42.0, 50.0, 60.0])
-    dtype: str = "bf16"
 
 
 @dataclass
@@ -182,6 +130,16 @@ class CheckpointConfig:
     root: str = "unlearned_checkpoints"
 
 
+SHARED_SECTIONS: Dict[str, type] = {
+    "ember_step": EMBERStepConfig,
+    "feature_selection": FeatureSelectionConfig,
+    "hp_selection": HPSelectionConfig,
+    "eval": EvalConfig,
+    "relearning": RelearningConfig,
+    "checkpoint": CheckpointConfig,
+}
+
+
 # ========================================================================== #
 # Top-level RunConfig                                                         #
 # ========================================================================== #
@@ -193,7 +151,7 @@ class RunConfig:
     Fields with defaults can be omitted from YAML. ``concepts`` and
     ``train_eval`` are always set from the CLI, not YAML.
     """
-    method: str = "snmf"
+    method: str = ""
     model_name: str = "google/gemma-2-2b-it"
     cache_dir: str = ""
     rank: int = 100
@@ -207,23 +165,27 @@ class RunConfig:
     results_root: str = ""
 
     ember_step: EMBERStepConfig = field(default_factory=EMBERStepConfig)
-    selection: SelectionConfig = field(default_factory=SelectionConfig)
+    feature_selection: FeatureSelectionConfig = field(default_factory=FeatureSelectionConfig)
     hp_selection: HPSelectionConfig = field(default_factory=HPSelectionConfig)
     eval: EvalConfig = field(default_factory=EvalConfig)
     relearning: RelearningConfig = field(default_factory=RelearningConfig)
     checkpoint: CheckpointConfig = field(default_factory=CheckpointConfig)
 
-    snmf: SNMFGridConfig = field(default_factory=SNMFGridConfig)
-    rmu: RMUGridConfig = field(default_factory=RMUGridConfig)
-    crisp: CRISPGridConfig = field(default_factory=CRISPGridConfig)
-    ember: EMBERConfig = field(default_factory=EMBERConfig)
-    pisces: PISCESGridConfig = field(default_factory=PISCESGridConfig)
+    # The configured method's own section (``Method.config_class``).
+    method_cfg: Any = None
 
     # CLI-supplied (not from YAML):
     concepts: List[str] = field(default_factory=list)
     train_eval: str = "mc"
 
     # ------------------------------------------------------------------ #
+    def to_dict(self) -> Dict[str, Any]:
+        """Plain dict, with the method section under the method's name (as in YAML)."""
+        out = asdict(self)
+        section = out.pop("method_cfg")
+        out[self.method] = section
+        return out
+
     def validate(self) -> None:
         if self.method not in METHODS:
             raise ValueError(f"Unknown method {self.method!r}; expected one of {METHODS}")
@@ -244,98 +206,133 @@ class RunConfig:
         if self.features_source not in ("hf", "local"):
             raise ValueError(f"features_source must be 'hf' or 'local', got "
                              f"{self.features_source!r}")
-        if (self.selection.neurons_thresh is not None
-                and self.selection.coverage_thresh is not None):
-            raise ValueError("Use at most one of selection.neurons_thresh / coverage_thresh")
+        if (self.feature_selection.neurons_thresh is not None
+                and self.feature_selection.coverage_thresh is not None):
+            raise ValueError("Use at most one of feature_selection.neurons_thresh / "
+                             "coverage_thresh")
         if not 0.0 <= float(self.hp_selection.max_invalid_rate) <= 1.0:
             raise ValueError("hp_selection.max_invalid_rate must be in [0, 1], "
                              f"got {self.hp_selection.max_invalid_rate}")
         if self.method == "ember" and self.ember_step.enabled:
             self.ember_step.enabled = False
-        if self.method == "crisp":
-            if self.crisp.lora_targets not in ("all", "mlp", "down"):
-                raise ValueError(
-                    "crisp.lora_targets must be 'all', 'mlp', or 'down', "
-                    f"got {self.crisp.lora_targets!r}"
-                )
-            if self.crisp.truncate_len < 0:
-                raise ValueError(
-                    "crisp.truncate_len must be >= 0, "
-                    f"got {self.crisp.truncate_len}"
-                )
-            if self.crisp.layer_ranges is not None:
-                from ember.erasure.methods.crisp import validate_layer_ranges
-                validate_layer_ranges(self.crisp.layer_ranges, self.model_name)
-        if self.method == "rmu" and self.rmu.update_settings is not None:
-            from ember.erasure.methods.rmu import validate_update_settings
-            validate_update_settings(self.rmu.update_settings, self.model_name)
-        if self.method == "snmf":
-            from ember.erasure.methods.snmf import validate_snmf_layer_ranges
-            validate_snmf_layer_ranges(
-                self.snmf.layer_ranges_in,
-                self.snmf.layer_ranges_out,
-                self.model_name,
-            )
+        _method(self.method).validate_config(self)
+
+
+def _method(name: str) -> Any:
+    # Imported lazily: method modules import this module.
+    from ember.erasure.methods.base import get
+    return get(name)
 
 
 # ========================================================================== #
-# YAML loader                                                                 #
+# YAML loading                                                                #
 # ========================================================================== #
 
-def _instantiate(cls, raw: Any) -> Any:
-    """Recursively build a dataclass tree from a dict."""
-    if not is_dataclass(cls):
-        return raw
+def _deep_merge(base: Dict[str, Any], over: Dict[str, Any]) -> Dict[str, Any]:
+    """``over`` on top of ``base``; nested mappings merge, everything else replaces."""
+    out = dict(base)
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load_raw(path: Path, _chain: Optional[List[Path]] = None) -> Dict[str, Any]:
+    """Read a YAML config and resolve its ``extends:`` chain into one mapping.
+
+    ``extends:`` names one file or a list of files, relative to the file that
+    names them. Parents are merged in order, then the file itself on top:
+    nested mappings merge key by key, lists and scalars replace.
+    """
+    path = Path(path).resolve()
+    chain = list(_chain or [])
+    if path in chain:
+        cycle = " -> ".join(str(p) for p in chain + [path])
+        raise ConfigError(f"extends: cycle: {cycle}")
+    if not path.is_file():
+        where = f" (extended by {chain[-1]})" if chain else ""
+        raise ConfigError(f"config file not found: {path}{where}")
+    raw = yaml.safe_load(path.read_text())
+    raw = {} if raw is None else raw
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{path}: expected a mapping at the top level")
+    parents = raw.pop("extends", None) or []
+    if isinstance(parents, str):
+        parents = [parents]
+    merged: Dict[str, Any] = {}
+    for parent in parents:
+        merged = _deep_merge(merged, load_raw(path.parent / parent, chain + [path]))
+    return _deep_merge(merged, raw)
+
+
+def _hint(key: str, choices: List[str]) -> str:
+    close = difflib.get_close_matches(key, choices, n=1, cutoff=0.6)
+    return f" (did you mean {close[0]!r}?)" if close else ""
+
+
+def _field_type(cls: type, name: str) -> Any:
+    return typing.get_type_hints(cls)[name]
+
+
+def _build(cls: type, raw: Any, where: str, errors: List[str]) -> Any:
+    """Build dataclass ``cls`` from ``raw``; unknown keys are added to ``errors``."""
     if raw is None:
         return cls()
     if not isinstance(raw, dict):
-        raise TypeError(f"Expected a mapping for {cls.__name__}, got {type(raw).__name__}")
-
-    known = {f.name: f for f in fields(cls)}
-    unknown = set(raw) - set(known)
-    if unknown:
-        raise ValueError(f"Unknown keys in {cls.__name__}: {sorted(unknown)}")
-
+        errors.append(f"{where}: expected a mapping, got {type(raw).__name__}")
+        return cls()
+    known = [f.name for f in fields(cls)]
+    for k in raw:
+        if k not in known:
+            errors.append(f"{where}: unknown key {k!r}{_hint(k, known)}")
     kwargs: Dict[str, Any] = {}
-    for name, f in known.items():
+    for name in known:
         if name not in raw:
             continue
-        kwargs[name] = _instantiate(f.type if is_dataclass(f.type) else f.type, raw[name])
+        ftype = _field_type(cls, name)
+        if is_dataclass(ftype):
+            kwargs[name] = _build(ftype, raw[name], f"{where}.{name}", errors)
+        else:
+            kwargs[name] = raw[name]
     return cls(**kwargs)
 
 
-def load_yaml(path: Path) -> RunConfig:
-    """Parse a YAML file into a :class:`RunConfig`."""
-    raw = yaml.safe_load(Path(path).read_text())
-    if raw is None:
-        raw = {}
+_YAML_TOP_KEYS = [f.name for f in fields(RunConfig)
+                  if f.name not in ("method_cfg", "concepts", "train_eval")]
 
-    sub_classes = {
-        "ember_step": EMBERStepConfig,
-        "selection": SelectionConfig,
-        "hp_selection": HPSelectionConfig,
-        "eval": EvalConfig,
-        "relearning": RelearningConfig,
-        "checkpoint": CheckpointConfig,
-        "snmf": SNMFGridConfig,
-        "rmu": RMUGridConfig,
-        "crisp": CRISPGridConfig,
-        "ember": EMBERConfig,
-        "pisces": PISCESGridConfig,
-    }
 
-    known = {f.name for f in fields(RunConfig)}
-    unknown = set(raw) - known
-    if unknown:
-        raise ValueError(f"Unknown keys in RunConfig: {sorted(unknown)}")
-
+def config_from_dict(raw: Dict[str, Any], source: str = "<config>") -> RunConfig:
+    """Build a :class:`RunConfig` from a resolved mapping, strictly."""
+    errors: List[str] = []
+    method = raw.get("method")
+    if method not in METHODS:
+        raise ConfigError(f"{source}: 'method' must be one of {METHODS}, got {method!r}")
     kwargs: Dict[str, Any] = {}
     for k, v in raw.items():
-        if k in sub_classes:
-            kwargs[k] = _instantiate(sub_classes[k], v)
-        else:
+        if k == method:
+            continue
+        if k in METHODS:
+            errors.append(f"{source}: section {k!r} is for method {k!r}, "
+                          f"but this config runs method {method!r}")
+        elif k in SHARED_SECTIONS:
+            kwargs[k] = _build(SHARED_SECTIONS[k], v, f"{source}: {k}", errors)
+        elif k in _YAML_TOP_KEYS:
             kwargs[k] = v
+        else:
+            errors.append(f"{source}: unknown key {k!r}"
+                          f"{_hint(k, _YAML_TOP_KEYS + list(SHARED_SECTIONS) + [method])}")
+    section_cls = _method(method).config_class
+    kwargs["method_cfg"] = _build(section_cls, raw.get(method), f"{source}: {method}", errors)
+    if errors:
+        raise ConfigError("invalid config:\n  " + "\n  ".join(errors))
     return RunConfig(**kwargs)
+
+
+def load_yaml(path: Path) -> RunConfig:
+    """Parse a YAML file (and its ``extends:`` chain) into a :class:`RunConfig`."""
+    return config_from_dict(load_raw(path), source=str(path))
 
 
 # ========================================================================== #
@@ -397,10 +394,8 @@ def parse_args(argv: Optional[List[str]] = None) -> RunConfig:
 
 
 __all__ = [
-    "METHODS", "TRAIN_EVAL_MODES",
-    "EMBERStepConfig", "SelectionConfig", "HPSelectionConfig",
-    "SNMFGridConfig", "RMUGridConfig", "CRISPGridConfig", "EMBERConfig",
-    "PISCESGridConfig",
+    "METHODS", "TRAIN_EVAL_MODES", "EMBER_DELTAS", "ConfigError", "SHARED_SECTIONS",
+    "EMBERStepConfig", "FeatureSelectionConfig", "HPSelectionConfig",
     "EvalConfig", "RelearningConfig", "CheckpointConfig", "RunConfig",
-    "load_yaml", "build_parser", "parse_args",
+    "load_raw", "config_from_dict", "load_yaml", "build_parser", "parse_args",
 ]

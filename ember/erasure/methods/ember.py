@@ -12,14 +12,22 @@ the per-token activation matrix G (shape |V'| × K).
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 import pandas as pd
 
 from ember.erasure import embed_edit, features, io, log, selection
-from ember.erasure.config import RunConfig
+from ember.erasure.config import EMBER_DELTAS, RunConfig
 from ember.erasure.methods.base import Method, register
+
+
+@dataclass
+class EMBERConfig:
+    """Grid config for the EMBER factored embedding erasure method."""
+    deltas: List[float] = field(default_factory=lambda: list(EMBER_DELTAS))
 
 
 class EMBERMethod(Method):
@@ -27,6 +35,7 @@ class EMBERMethod(Method):
 
     name = "ember"
     requires_full_reload = False
+    config_class = EMBERConfig
 
     def __init__(self) -> None:
         self._no_features: bool = False
@@ -61,7 +70,7 @@ class EMBERMethod(Method):
     def enumerate_hps(self, common: RunConfig) -> Iterable[Dict[str, Any]]:
         if self._no_features:
             return
-        for d in common.ember.deltas:
+        for d in common.method_cfg.deltas:
             yield {"delta_embed": float(d)}
 
     def hp_key_columns(self) -> List[str]:
@@ -89,7 +98,7 @@ class EMBERMethod(Method):
             delta_embed=float(hp["delta_embed"]),
             rank=common.rank,
             seed=common.seed,
-            ratio_thresh=common.selection.ratio_thresh,
+            ratio_thresh=common.feature_selection.ratio_thresh,
         )
 
     def snapshot(self, hf_model: Any) -> Any:

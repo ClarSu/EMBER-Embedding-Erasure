@@ -22,6 +22,8 @@ prior about *where* concepts tend to be linearly represented.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ember.erasure import embed_edit, features, io, log, mlp_edit
@@ -133,11 +135,27 @@ def _enumerate_side(deltas: List[float], ranges: List[Tuple[int, int]]) -> List[
     return out
 
 
+@dataclass
+class SNMFConfig:
+    w_mode: str = "out"
+    feature_source: str = "all"
+    in_deltas: List[float] = field(default_factory=lambda: [1.0, 4.0, 7.0, 10.0])
+    out_deltas: List[float] = field(default_factory=lambda: [1.0, 4.0, 7.0, 10.0])
+    layer_ranges_in: Optional[List[List[int]]] = None
+    layer_ranges_out: Optional[List[List[int]]] = None
+    dtype: str = "bf16"
+
+
 class SNMFMethod(Method):
     """Project SNMF feature directions out of MLP up/down projections."""
 
     name = "snmf"
     requires_full_reload = False
+    config_class = SNMFConfig
+
+    def validate_config(self, common: RunConfig) -> None:
+        validate_snmf_layer_ranges(common.method_cfg.layer_ranges_in,
+                                   common.method_cfg.layer_ranges_out, common.model_name)
 
     def __init__(self) -> None:
         self._ctx: Optional[features.ConceptContext] = None
@@ -148,7 +166,7 @@ class SNMFMethod(Method):
     # ------------------------------------------------------------------ #
 
     def enumerate_hps(self, common: RunConfig) -> Iterable[Dict[str, Any]]:
-        cfg = common.snmf
+        cfg = common.method_cfg
         ranges_in, ranges_out = resolve_snmf_layer_ranges(cfg, common.model_name)
 
         in_deltas = cfg.in_deltas if cfg.w_mode in ("in", "both") else [0.0]
@@ -162,9 +180,9 @@ class SNMFMethod(Method):
                 yield {
                     "w_mode": cfg.w_mode,
                     "feature_source": cfg.feature_source,
-                    "ratio_thresh": common.selection.ratio_thresh,
-                    "coverage_thresh": common.selection.coverage_thresh,
-                    "neurons_thresh": common.selection.neurons_thresh,
+                    "ratio_thresh": common.feature_selection.ratio_thresh,
+                    "coverage_thresh": common.feature_selection.coverage_thresh,
+                    "neurons_thresh": common.feature_selection.neurons_thresh,
                     "delta_in":  d_in,  "layer_lo_in":  in_lo,  "layer_hi_in":  in_hi,
                     "delta_out": d_out, "layer_lo_out": out_lo, "layer_hi_out": out_hi,
                 }
@@ -191,10 +209,10 @@ class SNMFMethod(Method):
                 concept_name=concept,
                 rank=common.rank,
                 seed=common.seed,
-                feature_source=common.snmf.feature_source,
-                ratio_thresh=common.selection.ratio_thresh,
-                coverage_thresh=common.selection.coverage_thresh,
-                neurons_thresh=common.selection.neurons_thresh,
+                feature_source=common.method_cfg.feature_source,
+                ratio_thresh=common.feature_selection.ratio_thresh,
+                coverage_thresh=common.feature_selection.coverage_thresh,
+                neurons_thresh=common.feature_selection.neurons_thresh,
             )
             self._ctx_concept = concept
             self._ctx.load()
@@ -246,7 +264,7 @@ class SNMFMethod(Method):
                 delta_embed=delta_embed,
                 rank=common.rank,
                 seed=common.seed,
-                ratio_thresh=common.selection.ratio_thresh,
+                ratio_thresh=common.feature_selection.ratio_thresh,
             ))
         else:
             info.update({"delta_embed": 0.0, "k_features_embed": 0,

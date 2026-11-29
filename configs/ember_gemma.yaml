@@ -11,7 +11,7 @@ rank: 100
 seed: 42
 run_tests_after_train: true
 
-selection:
+feature_selection:
   ratio_thresh: 2.0
 
 ember:

@@ -19,7 +19,6 @@ behaviour on purpose, and those commits say so.
 """
 from __future__ import annotations
 
-import dataclasses
 import glob
 import hashlib
 import json
@@ -84,12 +83,12 @@ def _data(cfg: Any) -> Dict[str, Any]:
     for concept in DATA_CONCEPTS:
         if cfg.method == "rmu":
             from ember.erasure.methods.rmu import _build_rmu_data
-            forget, retain = _build_rmu_data(concept, cfg.rmu.min_len, cfg.rmu.max_len,
-                                             cfg.rmu.batch_size, seed=int(cfg.seed))
+            forget, retain = _build_rmu_data(concept, cfg.method_cfg.min_len, cfg.method_cfg.max_len,
+                                             cfg.method_cfg.batch_size, seed=int(cfg.seed))
         elif cfg.method == "crisp":
             from ember.erasure.methods.crisp import _build_crisp_data
-            forget, retain = _build_crisp_data(concept, cfg.crisp.max_len, int(cfg.seed),
-                                               truncate_len=int(cfg.crisp.truncate_len or 0))
+            forget, retain = _build_crisp_data(concept, cfg.method_cfg.max_len, int(cfg.seed),
+                                               truncate_len=int(cfg.method_cfg.truncate_len or 0))
         else:
             return out
         out[concept] = {"forget_sha256": _sha(forget), "retain_sha256": _sha(retain),
@@ -140,7 +139,7 @@ def observe(config_path: str) -> Dict[str, Any]:
     }
     return _jsonable({
         "config": config_path,
-        "resolved": dataclasses.asdict(cfg),
+        "resolved": cfg.to_dict(),
         "cells": cells,
         "keys": keys,
         "paths": paths,

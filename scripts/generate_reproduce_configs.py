@@ -232,7 +232,7 @@ def build_run_config(
     method_slug = METHOD_SLUGS[method]
     train_eval = TRAIN_EVAL_BY_METHOD[method]
 
-    selection = dict(base.get("selection") or {})
+    selection = dict(base.get("feature_selection") or {})
     selection.update(_selection_block(hp))
 
     cfg: Dict[str, Any] = {
@@ -243,7 +243,7 @@ def build_run_config(
         "topk": 1,
         "run_tests_after_train": base.get("run_tests_after_train", True),
         "features_source": "local",
-        "selection": selection,
+        "feature_selection": selection,
         "ember_step": _ember_step_block(hp),
         method_slug: _pin_method_hps(
             method, model_key, hp, dict(base.get(method_slug) or {}),

@@ -13,7 +13,7 @@ seed: 42
 topk: 15
 run_tests_after_train: true
 
-selection:
+feature_selection:
   ratio_thresh: 2.0
 
 ember_step:

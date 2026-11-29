@@ -15,6 +15,8 @@ disk between cells.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import argparse
 import sys
 from pathlib import Path
@@ -150,7 +152,7 @@ def resolve_update_settings(cfg: Any, model_name: str) -> List[UpdateSetting]:
 def _grids_and_settings(common: RunConfig
                         ) -> Tuple[List[float], List[float], List[float],
                                    List[UpdateSetting]]:
-    cfg = common.rmu
+    cfg = common.method_cfg
     family = _model_family(common.model_name)
     lrs = cfg.lr_grid or [1e-5, 1e-4, 3e-4]
     steerings = cfg.steering_grid or [30.0, 100.0, 300.0, 1000.0]
@@ -196,11 +198,28 @@ def _build_rmu_data(
     return [_batchify(forget)], [_batchify(retain)]
 
 
+@dataclass
+class RMUConfig:
+    lr_grid: Optional[List[float]] = None
+    alpha_grid: Optional[List[float]] = None
+    steering_grid: Optional[List[float]] = None
+    update_settings: Optional[List[Dict[str, Any]]] = None
+    batch_size: int = 4
+    max_num_batches: int = 150
+    min_len: int = 50
+    max_len: int = 2000
+
+
 class RMUMethod(Method):
     """Representation Misdirection Unlearning (HF, fine-tuning)."""
 
     name = "rmu"
     requires_full_reload = True
+    config_class = RMUConfig
+
+    def validate_config(self, common: RunConfig) -> None:
+        if common.method_cfg.update_settings is not None:
+            validate_update_settings(common.method_cfg.update_settings, common.model_name)
 
     def __init__(self) -> None:
         self._frozen_model: Any = None
@@ -263,7 +282,7 @@ class RMUMethod(Method):
     ) -> Dict[str, Any]:
         from external.wmdp.rmu.unlearn import run_rmu  # type: ignore
 
-        cfg = common.rmu
+        cfg = common.method_cfg
         info: Dict[str, Any] = {}
 
         delta_embed = float(hp.get("delta_embed", 0.0))
@@ -276,7 +295,7 @@ class RMUMethod(Method):
                 delta_embed=delta_embed,
                 rank=common.rank,
                 seed=common.seed,
-                ratio_thresh=common.selection.ratio_thresh,
+                ratio_thresh=common.feature_selection.ratio_thresh,
             )
             info.update(embed_info)
         else:
@@ -296,7 +315,7 @@ class RMUMethod(Method):
                 delta_embed=delta_embed,
                 rank=common.rank,
                 seed=common.seed,
-                ratio_thresh=common.selection.ratio_thresh,
+                ratio_thresh=common.feature_selection.ratio_thresh,
             )
 
         forget_data, retain_data = _build_rmu_data(

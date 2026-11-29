@@ -20,6 +20,8 @@ own per-range cache on the instance.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 import json
 import os
 import sys
@@ -248,11 +250,44 @@ def _build_crisp_data(
     return forget, retain
 
 
+@dataclass
+class CRISPConfig:
+    k_features_grid: List[int] = field(default_factory=lambda: [5, 10, 20])
+    alpha_grid: List[float] = field(default_factory=lambda: [5.0, 10.0, 20.0, 50.0])
+    lr_grid: List[float] = field(default_factory=lambda: [5e-5, 1e-4, 5e-4])
+    layer_ranges: Optional[List[List[int]]] = None
+    batch_size: int = 16
+    num_epochs: int = 2
+    lora_batch_size: int = 1
+    beta: float = 0.99
+    gamma: float = 0.01
+    lora_rank: int = 4
+    sae_cache: str = "gemma_sae_cache"
+    max_len: int = 2000
+    # 0 keeps each sentence whole. A positive value cuts forget and retain
+    # texts to this many characters before the max_len filter.
+    truncate_len: int = 0
+    # "all" keeps attention and, on Qwen3.5, DeltaNet.
+    # "mlp" edits down/gate/up. "down" edits down_proj only.
+    lora_targets: str = "all"
+
+
 class CRISPMethod(Method):
     """CRISP: SAE-based concept feature identification + LoRA unlearning."""
 
     name = "crisp"
     requires_full_reload = False
+    config_class = CRISPConfig
+
+    def validate_config(self, common: RunConfig) -> None:
+        cfg = common.method_cfg
+        if cfg.lora_targets not in ("all", "mlp", "down"):
+            raise ValueError("crisp.lora_targets must be 'all', 'mlp', or 'down', "
+                             f"got {cfg.lora_targets!r}")
+        if cfg.truncate_len < 0:
+            raise ValueError(f"crisp.truncate_len must be >= 0, got {cfg.truncate_len}")
+        if cfg.layer_ranges is not None:
+            validate_layer_ranges(cfg.layer_ranges, common.model_name)
 
     def __init__(self) -> None:
         self._crisp: Any = None
@@ -266,7 +301,7 @@ class CRISPMethod(Method):
 
     # ------------------------------------------------------------------ #
     def enumerate_hps(self, common: RunConfig) -> Iterable[Dict[str, Any]]:
-        cfg = common.crisp
+        cfg = common.method_cfg
         ranges = resolve_layer_ranges(cfg, common.model_name)
         for (lo, hi, step) in ranges:
             for k in cfg.k_features_grid:
@@ -294,13 +329,13 @@ class CRISPMethod(Method):
     def on_concept_start(self, hf_model: Any, concept: str,
                          common: RunConfig) -> None:
         if not self._saes_downloaded:
-            sae_cache = _resolve_sae_cache(common.model_name, common.crisp.sae_cache)
-            layer_ranges = resolve_layer_ranges(common.crisp, common.model_name)
+            sae_cache = _resolve_sae_cache(common.model_name, common.method_cfg.sae_cache)
+            layer_ranges = resolve_layer_ranges(common.method_cfg, common.model_name)
             _download_saes_once(common.model_name, layer_ranges, sae_cache)
             self._saes_downloaded = True
 
-        max_len = common.crisp.max_len if hasattr(common.crisp, "max_len") else 2000
-        truncate_len = int(getattr(common.crisp, "truncate_len", 0) or 0)
+        max_len = common.method_cfg.max_len if hasattr(common.method_cfg, "max_len") else 2000
+        truncate_len = int(getattr(common.method_cfg, "truncate_len", 0) or 0)
         self._forget, self._retain = _build_crisp_data(
             concept, max_len, int(common.seed),
             truncate_len=truncate_len,
@@ -341,7 +376,7 @@ class CRISPMethod(Method):
                 or self._range_for_crisp != layer_range):
             self._free_crisp()
             log.info("CRISP: building wrapper for concept=%r range=%s", concept, layer_range)
-            sae_cache = _resolve_sae_cache(common.model_name, common.crisp.sae_cache)
+            sae_cache = _resolve_sae_cache(common.model_name, common.method_cfg.sae_cache)
             os.environ.setdefault("CRISP_SAE_CACHE", sae_cache)
             self._crisp = CRISP(
                 CRISPConfig(layers=layers, model_name=common.model_name, bf16=True),
@@ -356,7 +391,7 @@ class CRISPMethod(Method):
                     delta_embed=delta_embed,
                     rank=common.rank,
                     seed=common.seed,
-                    ratio_thresh=common.selection.ratio_thresh,
+                    ratio_thresh=common.feature_selection.ratio_thresh,
                 ))
             else:
                 info.update({"delta_embed": 0.0, "k_features_embed": 0,
@@ -367,13 +402,13 @@ class CRISPMethod(Method):
             # crisp and crisp+EMBER don't collide on the same filename.
             self._crisp.process_multi_texts_batch(
                 text_target=self._forget, text_benign=self._retain,
-                data_config=None, batch_size=common.crisp.batch_size,
+                data_config=None, batch_size=common.method_cfg.batch_size,
             )
             _dump_crisp_features(
                 self._crisp,
                 model_name=common.model_name,
                 concept=concept,
-                k_features=max(int(k) for k in common.crisp.k_features_grid),
+                k_features=max(int(k) for k in common.method_cfg.k_features_grid),
                 layer_range=layer_range,
                 layers=layers,
             )
@@ -389,20 +424,20 @@ class CRISPMethod(Method):
             data_type="concept",
             learning_rate=float(hp["lr"]),
             num_epochs=int(hp["num_epochs"]),
-            batch_size=common.crisp.lora_batch_size,
+            batch_size=common.method_cfg.lora_batch_size,
             k_features=int(hp["k_features"]),
             alpha=float(hp["alpha"]),
-            beta=common.crisp.beta,
-            gamma=common.crisp.gamma,
+            beta=common.method_cfg.beta,
+            gamma=common.method_cfg.gamma,
             lora_rank=int(hp["lora_rank"]),
-            lora_targets=common.crisp.lora_targets,
+            lora_targets=common.method_cfg.lora_targets,
             save_model=False,
             verbose=None,
             coherency_prompts=self._coher,
         )
         log.info("CRISP: unlearn_lora (k=%d alpha=%g lr=%g range=%s lora_targets=%s)",
                  hp["k_features"], hp["alpha"], hp["lr"], layer_range,
-                 common.crisp.lora_targets)
+                 common.method_cfg.lora_targets)
         # Qwen3.5 DeltaNet state must not be cached while LoRA backprop runs.
         if is_qwen(common.model_name):
             self._crisp.model.config.use_cache = False

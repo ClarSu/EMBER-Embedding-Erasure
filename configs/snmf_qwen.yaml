@@ -17,7 +17,7 @@ topk: 15
 run_tests_after_train: true
 features_source: local
 
-selection:
+feature_selection:
   ratio_thresh: 2.0
   coverage_thresh: 0.95
 

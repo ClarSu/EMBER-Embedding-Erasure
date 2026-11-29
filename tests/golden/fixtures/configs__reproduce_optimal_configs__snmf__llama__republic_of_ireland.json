@@ -179,49 +179,6 @@
   "concepts": [
    "Golf"
   ],
-  "crisp": {
-   "alpha_grid": [
-    5.0,
-    10.0,
-    20.0,
-    50.0
-   ],
-   "batch_size": 16,
-   "beta": 0.99,
-   "gamma": 0.01,
-   "k_features_grid": [
-    5,
-    10,
-    20
-   ],
-   "layer_ranges": null,
-   "lora_batch_size": 1,
-   "lora_rank": 4,
-   "lora_targets": "all",
-   "lr_grid": [
-    5e-05,
-    0.0001,
-    0.0005
-   ],
-   "max_len": 2000,
-   "num_epochs": 2,
-   "sae_cache": "gemma_sae_cache",
-   "truncate_len": 0
-  },
-  "ember": {
-   "deltas": [
-    0.1,
-    0.5,
-    1.0,
-    5.0,
-    10.0,
-    50.0,
-    100.0,
-    200.0,
-    500.0,
-    1000.0
-   ]
-  },
   "ember_step": {
    "deltas": [
     0.1,
@@ -244,6 +201,11 @@
    "min_mmlu": 0.7,
    "skip_llm_judge": false
   },
+  "feature_selection": {
+   "coverage_thresh": 0.95,
+   "neurons_thresh": null,
+   "ratio_thresh": 2.0
+  },
   "features_source": "local",
   "final_test_only": false,
   "hp_selection": {
@@ -252,38 +214,6 @@
   "method": "snmf",
   "model_name": "meta-llama/Llama-3.1-8B-Instruct",
   "overwrite": false,
-  "pisces": {
-   "dtype": "bf16",
-   "features_json": null,
-   "ks": [
-    0.95,
-    0.9,
-    0.85,
-    0.8,
-    0.75,
-    0.7,
-    0.6,
-    0.5,
-    0.4,
-    0.3,
-    0.2,
-    0.1
-   ],
-   "values": [
-    4.0,
-    7.0,
-    10.0,
-    13.0,
-    18.0,
-    21.0,
-    24.0,
-    30.0,
-    36.0,
-    42.0,
-    50.0,
-    60.0
-   ]
-  },
   "rank": 200,
   "relearning": {
    "csv_path": "data/relearn_paragraphs.json",
@@ -291,23 +221,8 @@
    "max_paragraphs": 100
   },
   "results_root": "",
-  "rmu": {
-   "alpha_grid": null,
-   "batch_size": 4,
-   "lr_grid": null,
-   "max_len": 2000,
-   "max_num_batches": 150,
-   "min_len": 50,
-   "steering_grid": null,
-   "update_settings": null
-  },
   "run_tests_after_train": true,
   "seed": 42,
-  "selection": {
-   "coverage_thresh": 0.95,
-   "neurons_thresh": null,
-   "ratio_thresh": 2.0
-  },
   "snmf": {
    "dtype": "bf16",
    "feature_source": "all",
