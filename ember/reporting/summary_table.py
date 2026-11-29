@@ -7,7 +7,7 @@ metrics and a method-specific config tuple.
 
 Example::
 
-    python scripts/build_results_summary_table.py \\
+    python -m ember.reporting summary \\
         --checkpoints-root unlearned_checkpoints \\
         --out results/summary_table.csv
 """
@@ -16,14 +16,15 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 import math
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, List, Optional
 
 from ember.display import short_path
-
-ROOT_DIR = Path(__file__).resolve().parents[1]
+from ember.reporting.common import (
+    ROOT_DIR, base_method, iter_summaries, pick_train_row,
+    resolve_train_eval, to_float, write_csv,
+)
 
 SNMF_HP_COLUMNS = [
     "w_mode", "feature_source",
@@ -54,15 +55,6 @@ HP_COLUMNS_BY_METHOD = {
     "pisces": PISCES_HP_COLUMNS,
     "ember": [],
 }
-
-TRAIN_EVAL_BY_METHOD = {
-    "pisces": "open",
-    "crisp": "mc",
-    "rmu": "mc",
-    "snmf": "mc",
-    "ember": "mc",
-}
-
 
 EXCLUDED_CONCEPTS = {"bio"}
 
@@ -116,24 +108,6 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
-def _to_float(v: Any) -> Optional[float]:
-    if v is None:
-        return None
-    if isinstance(v, bool):
-        return float(v)
-    if isinstance(v, (int, float)):
-        f = float(v)
-        return f if math.isfinite(f) else None
-    s = str(v).strip()
-    if not s:
-        return None
-    try:
-        f = float(s)
-    except ValueError:
-        return None
-    return f if math.isfinite(f) else None
-
-
 def _is_blank(v: Any) -> bool:
     if v is None:
         return True
@@ -143,7 +117,7 @@ def _is_blank(v: Any) -> bool:
 
 
 def _round_num(v: Any) -> str:
-    f = _to_float(v)
+    f = to_float(v)
     if f is None:
         return ""
     return f"{round(f, 2):.2f}"
@@ -152,7 +126,7 @@ def _round_num(v: Any) -> str:
 def _format_config_value(v: Any) -> str:
     if _is_blank(v):
         return ""
-    f = _to_float(v)
+    f = to_float(v)
     if f is not None:
         if f.is_integer():
             return str(int(f))
@@ -163,30 +137,6 @@ def _format_config_value(v: Any) -> str:
             return text.rstrip("0").rstrip(".")
         return text
     return str(v).strip()
-
-
-def _base_method(method: str) -> str:
-    name = str(method).lower()
-    if name.endswith("_ef"):
-        return name[:-3]
-    return name
-
-
-def _resolve_train_eval(summary: Dict[str, Any]) -> str:
-    train_eval = str(summary.get("train_eval", "")).strip().lower()
-    if train_eval in {"mc", "open"}:
-        return train_eval
-    method = _base_method(str(summary.get("method", "")))
-    return TRAIN_EVAL_BY_METHOD.get(method, "mc")
-
-
-def _pick_train_row(summary: Dict[str, Any]) -> Dict[str, Any]:
-    train = summary.get("train", {}) or {}
-    for key in ("top_hps_valid", "top_hps", "hps"):
-        rows = train.get(key, []) or []
-        if rows:
-            return rows[0]
-    return {}
 
 
 def _value_matches(row_val: Any, expected_val: Any) -> bool:
@@ -232,7 +182,7 @@ def _selected_hyperparameters(summary: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _pick_test_row(summary: Dict[str, Any]) -> Dict[str, Any]:
-    train_eval = _resolve_train_eval(summary)
+    train_eval = resolve_train_eval(summary)
     test = summary.get("test", {}) or {}
     rows = test.get(f"final_test_{train_eval}", []) or []
     if rows:
@@ -277,7 +227,7 @@ def _format_triple(row: Dict[str, Any], prefix: str, *, train_eval: str) -> str:
 
 
 def _config_keys(method: str) -> List[str]:
-    hp_cols = HP_COLUMNS_BY_METHOD.get(_base_method(method), [])
+    hp_cols = HP_COLUMNS_BY_METHOD.get(base_method(method), [])
     return ["rank", "seed"] + [c for c in hp_cols if c not in CONFIG_EXCLUDE]
 
 
@@ -294,15 +244,15 @@ def _format_config(summary: Dict[str, Any]) -> str:
 
 
 def _row_from_summary(summary: Dict[str, Any]) -> Dict[str, str]:
-    train_eval = _resolve_train_eval(summary)
-    train_row = _pick_train_row(summary)
+    train_eval = resolve_train_eval(summary)
+    train_row = pick_train_row(summary)
     test_row = _pick_test_row(summary)
     relearn_key = _relearning_metric_key(train_eval)
 
     return {
         "model": str(summary.get("model_name", "")),
         "concept": str(summary.get("concept", "")),
-        "method": _base_method(str(summary.get("method", ""))),
+        "method": base_method(str(summary.get("method", ""))),
         "optimized_by": train_eval,
         "train_efficacy": _round_num(train_row.get("efficacy")),
         "train_specificity": _round_num(train_row.get("specificity")),
@@ -322,33 +272,8 @@ def _row_from_summary(summary: Dict[str, Any]) -> Dict[str, str]:
 
 
 def _load_summaries(checkpoints_root: Path) -> List[Dict[str, Any]]:
-    root = checkpoints_root
-    if not root.is_absolute():
-        root = ROOT_DIR / root
-
-    summaries: List[Dict[str, Any]] = []
-    for path in sorted(root.glob("**/evaluation/evaluation_summary.json")):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except Exception as exc:
-            print(f"[warn] failed to read {short_path(path)}: {exc}")
-            continue
-        if not isinstance(data, dict):
-            continue
-        concept = str(data.get("concept", ""))
-        if concept in EXCLUDED_CONCEPTS:
-            continue
-        summaries.append(data)
-    return summaries
-
-
-def _write_csv(path: Path, fieldnames: Sequence[str], rows: Iterable[Dict[str, str]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(fieldnames))
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(row)
+    return [data for _, data in iter_summaries(checkpoints_root)
+            if str(data.get("concept", "")) not in EXCLUDED_CONCEPTS]
 
 
 def main() -> None:
@@ -361,7 +286,7 @@ def main() -> None:
     if not out_path.is_absolute():
         out_path = ROOT_DIR / out_path
 
-    _write_csv(out_path, OUTPUT_COLUMNS, rows)
+    write_csv(out_path, OUTPUT_COLUMNS, rows)
     print(f"Wrote {len(rows)} rows to {short_path(out_path)}")
 
 

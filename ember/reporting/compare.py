@@ -15,27 +15,20 @@ Use this to quickly see what matched and what did not.
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import math
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
 
 from ember.display import short_path
+from ember.reporting.common import TRAIN_EVAL_BY_METHOD, to_float, write_csv
 
 
 MODEL_FAMILY_TO_NAME = {
     "Gemma": "google/gemma-2-2b-it",
     "Llama": "meta-llama/Llama-3.1-8B-Instruct",
-}
-
-TRAIN_EVAL_BY_METHOD = {
-    "pisces": "open",
-    "rmu": "mc",
-    "crisp": "mc",
-    "snmf": "mc",
 }
 
 ALPACA_METRICS = {
@@ -100,24 +93,6 @@ def parse_args() -> argparse.Namespace:
         help="Treat numeric mismatches below this absolute diff as ignored.",
     )
     return p.parse_args()
-
-
-def _to_float(v: Any) -> Optional[float]:
-    if v is None:
-        return None
-    if isinstance(v, bool):
-        return float(v)
-    if isinstance(v, (int, float)):
-        f = float(v)
-        return f if math.isfinite(f) else None
-    s = str(v).strip()
-    if not s:
-        return None
-    try:
-        f = float(s)
-    except ValueError:
-        return None
-    return f if math.isfinite(f) else None
 
 
 def _is_blank(v: Any) -> bool:
@@ -236,8 +211,8 @@ def _compare_hyperparameters(
         if _is_nullish(expected) and _is_nullish(actual):
             matched += 1
             continue
-        ef = _to_float(expected)
-        af = _to_float(actual)
+        ef = to_float(expected)
+        af = to_float(actual)
         if ef is not None and af is not None:
             if _approx_equal(ef, af, abs_tol, rel_tol):
                 matched += 1
@@ -273,8 +248,8 @@ def _compare_metrics(
 
     for metric, expected in expected_eval.items():
         actual = actual_test_row.get(metric)
-        expected_f = _to_float(expected)
-        actual_f = _to_float(actual)
+        expected_f = to_float(expected)
+        actual_f = to_float(actual)
 
         if actual is None or (isinstance(actual, str) and actual.strip() == ""):
             if metric in ALPACA_METRICS:
@@ -320,17 +295,8 @@ def _compare_metrics(
     return detail_rows, matched, compared
 
 
-def _write_csv(path: Path, fieldnames: Iterable[str], rows: List[Dict[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(fieldnames))
-        w.writeheader()
-        for r in rows:
-            w.writerow(r)
-
-
 def _to_abs_float(v: Any) -> Optional[float]:
-    f = _to_float(v)
+    f = to_float(v)
     if f is None:
         return None
     return abs(f)
@@ -368,7 +334,7 @@ def _build_triage_rows(detail_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]
         # Prioritize numeric mismatches, then missing values/checkpoints.
         status = str(row.get("status", ""))
         priority = 0 if status == "mismatch" else 1
-        abs_diff = _to_float(row.get("abs_diff"))
+        abs_diff = to_float(row.get("abs_diff"))
         if abs_diff is None:
             abs_diff = -1.0
         return (
@@ -474,7 +440,7 @@ def main() -> None:
     summary_csv = args.out_dir / "comparison_summary.csv"
     detailed_csv = args.out_dir / "comparison_detailed.csv"
     triage_csv = args.out_dir / "comparison_triage.csv"
-    _write_csv(
+    write_csv(
         summary_csv,
         [
             "family",
@@ -491,7 +457,7 @@ def main() -> None:
         ],
         summary_rows,
     )
-    _write_csv(
+    write_csv(
         detailed_csv,
         [
             "family",
@@ -507,7 +473,7 @@ def main() -> None:
         detail_rows,
     )
     triage_rows = _build_triage_rows(detail_rows)
-    _write_csv(
+    write_csv(
         triage_csv,
         [
             "family",

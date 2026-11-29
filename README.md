@@ -180,6 +180,18 @@ Skipping the LLM judge is always explicit, either in the `args` column or with
 `SKIP_LLM_JUDGE=1`. Feature training uses its own runner
 (`scripts/run_wmdp_train_mf_features.sh`) and manifest format.
 
+### Reports
+
+Tables are built from the `evaluation/evaluation_summary.json` saved with each
+checkpoint:
+
+```bash
+python -m ember.reporting summary      # one row per checkpoint -> results/summary_table.csv
+python -m ember.reporting test-table   # test scores per model/concept/method
+python -m ember.reporting seed-scores  # per-config scores and mean/std for one seed
+python -m ember.reporting compare      # reproduce runs vs configs/reproduce/selected_hyperparameters.yaml
+```
+
 ## Citation
 
 ```bibtex

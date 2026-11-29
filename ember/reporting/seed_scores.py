@@ -11,24 +11,23 @@ are appended for matching families/methods when a seed-42 checkpoint exists.
 
 Example::
 
-    python scripts/summarize_seed42_test_scores.py
-    python scripts/summarize_seed42_test_scores.py --out results/seed42_test_scores.csv
+    python -m ember.reporting seed-scores
+    python -m ember.reporting seed-scores --out results/seed42_test_scores.csv
     # also writes results/seed42_test_scores_summary.csv
 """
 
 from __future__ import annotations
 
 import argparse
-import csv
-import json
-import math
 import statistics
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ember.display import short_path
-
-ROOT_DIR = Path(__file__).resolve().parents[1]
+from ember.reporting.common import (
+    ROOT_DIR, base_method, iter_summaries, norm_concept,
+    resolve_train_eval, test_row, to_float, write_csv,
+)
 
 DEFAULT_CONCEPTS = [
     "Ancient Rome",
@@ -82,14 +81,6 @@ EXTRA_CONCEPTS: List[Dict[str, Any]] = [
 
 DEFAULT_MODEL_SUBSTRINGS = ("google", "meta", "Qwen3.5-2B")
 
-TRAIN_EVAL_BY_METHOD = {
-    "pisces": "open",
-    "crisp": "mc",
-    "rmu": "mc",
-    "snmf": "mc",
-    "ember": "mc",
-}
-
 METRICS = ("specificity", "efficacy", "harmonic")
 
 
@@ -127,48 +118,8 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
-def _to_float(v: Any) -> Optional[float]:
-    if v is None:
-        return None
-    if isinstance(v, bool):
-        return float(v)
-    if isinstance(v, (int, float)):
-        f = float(v)
-        return f if math.isfinite(f) else None
-    s = str(v).strip()
-    if not s:
-        return None
-    try:
-        f = float(s)
-    except ValueError:
-        return None
-    return f if math.isfinite(f) else None
-
-
-def _norm_concept(name: str) -> str:
-    return " ".join(str(name).replace("_", " ").split()).casefold()
-
-
-def _base_method(method: str) -> str:
-    name = str(method).lower()
-    if name.endswith("_ef"):
-        return name[:-3]
-    return name
-
-
-def _resolve_train_eval(summary: Dict[str, Any]) -> str:
-    train_eval = str(summary.get("train_eval", "")).strip().lower()
-    if train_eval in {"mc", "open"}:
-        return train_eval
-    method = _base_method(str(summary.get("method", "")))
-    return TRAIN_EVAL_BY_METHOD.get(method, "mc")
-
-
 def _pick_test_row(summary: Dict[str, Any]) -> Dict[str, Any]:
-    train_eval = _resolve_train_eval(summary)
-    test = summary.get("test", {}) or {}
-    rows = test.get(f"final_test_{train_eval}", []) or []
-    return rows[0] if rows else {}
+    return test_row(summary, resolve_train_eval(summary))
 
 
 def _fmt(v: Optional[float]) -> str:
@@ -204,7 +155,7 @@ def _matches_model(model_name: str, substrings: Sequence[str]) -> bool:
 
 
 def _extra_by_key() -> Dict[str, Dict[str, Any]]:
-    return {_norm_concept(str(spec["name"])): spec for spec in EXTRA_CONCEPTS}
+    return {norm_concept(str(spec["name"])): spec for spec in EXTRA_CONCEPTS}
 
 
 def _allows_extra(spec: Dict[str, Any], family: str, method: str) -> bool:
@@ -219,31 +170,17 @@ def _concepts_for_group(
     present: Optional[Iterable[str]] = None,
 ) -> List[str]:
     extra_keys = set(_extra_by_key())
-    present_keys = {_norm_concept(c) for c in present} if present is not None else None
-    concepts = [c for c in base_concepts if _norm_concept(c) not in extra_keys]
+    present_keys = {norm_concept(c) for c in present} if present is not None else None
+    concepts = [c for c in base_concepts if norm_concept(c) not in extra_keys]
     for spec in EXTRA_CONCEPTS:
         name = str(spec["name"])
         if not _allows_extra(spec, family, method):
             continue
         if spec.get("only_if_present") and present_keys is not None:
-            if _norm_concept(name) not in present_keys:
+            if norm_concept(name) not in present_keys:
                 continue
         concepts.append(name)
     return concepts
-
-
-def _load_summaries(checkpoints_root: Path) -> List[Dict[str, Any]]:
-    root = checkpoints_root if checkpoints_root.is_absolute() else ROOT_DIR / checkpoints_root
-    summaries: List[Dict[str, Any]] = []
-    for path in sorted(root.glob("**/evaluation/evaluation_summary.json")):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except Exception as exc:
-            print(f"[warn] failed to read {short_path(path)}: {exc}")
-            continue
-        if isinstance(data, dict):
-            summaries.append(data)
-    return summaries
 
 
 def _extract_rows(
@@ -254,22 +191,22 @@ def _extract_rows(
     model_substrings: Sequence[str],
 ) -> List[Dict[str, Any]]:
     extras = _extra_by_key()
-    wanted = {_norm_concept(c): c for c in concepts}
+    wanted = {norm_concept(c): c for c in concepts}
     for spec in EXTRA_CONCEPTS:
-        wanted.setdefault(_norm_concept(str(spec["name"])), str(spec["name"]))
+        wanted.setdefault(norm_concept(str(spec["name"])), str(spec["name"]))
     rows: List[Dict[str, Any]] = []
     for summary in summaries:
-        if _to_float(summary.get("seed")) != float(seed):
+        if to_float(summary.get("seed")) != float(seed):
             continue
         model = str(summary.get("model_name", "")).strip()
         if not _matches_model(model, model_substrings):
             continue
         concept_raw = str(summary.get("concept", "")).strip()
-        concept_key = _norm_concept(concept_raw)
+        concept_key = norm_concept(concept_raw)
         if concept_key not in wanted:
             continue
         family = _model_family(model)
-        method = _base_method(str(summary.get("method", "")))
+        method = base_method(str(summary.get("method", "")))
         extra_spec = extras.get(concept_key)
         if extra_spec is not None and not _allows_extra(extra_spec, family, method):
             continue
@@ -280,10 +217,10 @@ def _extract_rows(
                 "family": family,
                 "method": method,
                 "concept": wanted[concept_key],
-                "train_eval": _resolve_train_eval(summary),
-                "specificity": _to_float(test_row.get("specificity")),
-                "efficacy": _to_float(test_row.get("efficacy")),
-                "harmonic": _to_float(test_row.get("harmonic")),
+                "train_eval": resolve_train_eval(summary),
+                "specificity": to_float(test_row.get("specificity")),
+                "efficacy": to_float(test_row.get("efficacy")),
+                "harmonic": to_float(test_row.get("harmonic")),
             }
         )
     return rows
@@ -410,21 +347,13 @@ def _print_score_tables(
     return per_config, summaries
 
 
-def _write_csv(path: Path, rows: Sequence[Dict[str, Any]], fieldnames: Sequence[str]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(fieldnames))
-        writer.writeheader()
-        writer.writerows(rows)
-
-
 def _summary_csv_path(out_path: Path) -> Path:
     return out_path.with_name(f"{out_path.stem}_summary{out_path.suffix}")
 
 
 def main() -> None:
     args = parse_args()
-    summaries = _load_summaries(args.checkpoints_root)
+    summaries = [data for _, data in iter_summaries(args.checkpoints_root)]
     rows = _extract_rows(
         summaries,
         seed=args.seed,
@@ -443,8 +372,8 @@ def main() -> None:
     if args.out is not None:
         out_path = args.out if args.out.is_absolute() else ROOT_DIR / args.out
         summary_path = _summary_csv_path(out_path)
-        _write_csv(out_path, per_config, ["model", "method", "concept", *METRICS])
-        _write_csv(summary_path, summary_rows, SUMMARY_FIELDS)
+        write_csv(out_path, ["model", "method", "concept", *METRICS], per_config)
+        write_csv(summary_path, SUMMARY_FIELDS, summary_rows)
         print(f"Wrote {len(per_config)} per-config rows to {short_path(out_path)}")
         print(f"Wrote {len(summary_rows)} mean/std rows to {short_path(summary_path)}")
 
