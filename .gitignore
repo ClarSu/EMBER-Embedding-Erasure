@@ -41,7 +41,7 @@ notebooks/.ipynb_checkpoints/
 .vscode/
 .idea/
 
-slurm*/
+/slurm*/
 
 # WMDP prepared corpora (run scripts/prepare_wmdp_corpora.py)
 data/wmdp/*/
