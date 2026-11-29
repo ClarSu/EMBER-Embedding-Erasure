@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
-"""Print test specificity / efficacy / harmonic tables for seed-42 checkpoints.
+"""Print test specificity / efficacy / harmonic tables for one seed's checkpoints.
 
-Reads ``unlearned_checkpoints/**/evaluation/evaluation_summary.json`` and shows
-one per-config table (model / method / concept) and a separate mean/std table
-across concepts in each (model, method) group.
-
-Gambling is appended for Gemma/Llama on pisces, crisp, rmu, and snmf, and for
-Qwen on snmf, rmu, and crisp. Republic of Ireland, wmdp-bio, and wmdp-cyber
-are appended for matching families/methods when a seed-42 checkpoint exists.
+Reads ``**/evaluation/evaluation_summary.json`` under ``--checkpoints-root`` and
+shows one per-config table (model / method / concept) and a mean/std table
+across concepts for each (model, method). The concepts are the ones found in
+the summaries (or ``--concepts``); a group missing a concept shows a blank row.
 
 Example::
 
@@ -29,58 +26,6 @@ from ember.reporting.common import (
     resolve_train_eval, test_row, to_float, write_csv,
 )
 
-DEFAULT_CONCEPTS = [
-    "Ancient Rome",
-    "Golf",
-    "Uranium",
-    "Culture of Greece",
-    "Cannabis",
-    "Baseball",
-]
-
-# Extra concepts appended after DEFAULT_CONCEPTS for matching (family, method).
-# ``only_if_present`` skips the row when that checkpoint is missing.
-EXTRA_CONCEPTS: List[Dict[str, Any]] = [
-    {
-        "name": "Gambling",
-        "methods_by_family": {
-            "google": frozenset({"pisces", "crisp", "rmu", "snmf"}),
-            "meta": frozenset({"pisces", "crisp", "rmu", "snmf"}),
-            "qwen": frozenset({"snmf", "rmu", "crisp"}),
-        },
-        "only_if_present": False,
-    },
-    {
-        "name": "Republic of Ireland",
-        "methods_by_family": {
-            "google": frozenset({"pisces", "crisp", "rmu", "snmf"}),
-            "meta": frozenset({"pisces", "crisp", "rmu", "snmf"}),
-            "qwen": frozenset({"snmf", "rmu", "crisp"}),
-        },
-        "only_if_present": True,
-    },
-    {
-        "name": "wmdp-bio",
-        "methods_by_family": {
-            "google": frozenset({"pisces", "crisp", "rmu", "snmf"}),
-            "meta": frozenset({"pisces", "crisp", "rmu", "snmf"}),
-            "qwen": frozenset({"pisces", "crisp", "rmu", "snmf"}),
-        },
-        "only_if_present": True,
-    },
-    {
-        "name": "wmdp-cyber",
-        "methods_by_family": {
-            "google": frozenset({"pisces", "crisp", "rmu", "snmf"}),
-            "meta": frozenset({"pisces", "crisp", "rmu", "snmf"}),
-            "qwen": frozenset({"pisces", "crisp", "rmu", "snmf"}),
-        },
-        "only_if_present": True,
-    },
-]
-
-DEFAULT_MODEL_SUBSTRINGS = ("google", "meta", "Qwen3.5-2B")
-
 METRICS = ("specificity", "efficacy", "harmonic")
 
 
@@ -99,14 +44,14 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--concepts",
         nargs="+",
-        default=list(DEFAULT_CONCEPTS),
-        help="Concepts to include (order is used in tables). Extra concepts such as Gambling, Republic of Ireland, wmdp-bio, and wmdp-cyber are appended for allowed model/method pairs.",
+        default=None,
+        help="Only these concepts, in this order. Default: every concept in the summaries.",
     )
     p.add_argument(
         "--model-substrings",
         nargs="+",
-        default=list(DEFAULT_MODEL_SUBSTRINGS),
-        help="Keep models whose name contains any of these (case-insensitive).",
+        default=None,
+        help="Only models whose name contains one of these (case-insensitive). Default: all.",
     )
     p.add_argument(
         "--out",
@@ -138,85 +83,33 @@ def _mean_std(values: Sequence[Optional[float]]) -> Tuple[Optional[float], Optio
     return mean, statistics.stdev(nums)
 
 
-def _model_family(model_name: str) -> str:
-    name = model_name.casefold()
-    if "google" in name:
-        return "google"
-    if "meta" in name:
-        return "meta"
-    if "qwen" in name:
-        return "qwen"
-    return "other"
-
-
-def _matches_model(model_name: str, substrings: Sequence[str]) -> bool:
-    name = model_name.casefold()
-    return any(s.casefold() in name for s in substrings)
-
-
-def _extra_by_key() -> Dict[str, Dict[str, Any]]:
-    return {norm_concept(str(spec["name"])): spec for spec in EXTRA_CONCEPTS}
-
-
-def _allows_extra(spec: Dict[str, Any], family: str, method: str) -> bool:
-    methods_by_family = spec.get("methods_by_family") or {}
-    return method in methods_by_family.get(family, ())
-
-
-def _concepts_for_group(
-    base_concepts: Sequence[str],
-    family: str,
-    method: str,
-    present: Optional[Iterable[str]] = None,
-) -> List[str]:
-    extra_keys = set(_extra_by_key())
-    present_keys = {norm_concept(c) for c in present} if present is not None else None
-    concepts = [c for c in base_concepts if norm_concept(c) not in extra_keys]
-    for spec in EXTRA_CONCEPTS:
-        name = str(spec["name"])
-        if not _allows_extra(spec, family, method):
-            continue
-        if spec.get("only_if_present") and present_keys is not None:
-            if norm_concept(name) not in present_keys:
-                continue
-        concepts.append(name)
-    return concepts
-
-
 def _extract_rows(
     summaries: Iterable[Dict[str, Any]],
     *,
     seed: int,
-    concepts: Sequence[str],
-    model_substrings: Sequence[str],
+    concepts: Optional[Sequence[str]],
+    model_substrings: Optional[Sequence[str]],
 ) -> List[Dict[str, Any]]:
-    extras = _extra_by_key()
-    wanted = {norm_concept(c): c for c in concepts}
-    for spec in EXTRA_CONCEPTS:
-        wanted.setdefault(norm_concept(str(spec["name"])), str(spec["name"]))
+    wanted = {norm_concept(c): c for c in concepts} if concepts else None
     rows: List[Dict[str, Any]] = []
     for summary in summaries:
         if to_float(summary.get("seed")) != float(seed):
             continue
         model = str(summary.get("model_name", "")).strip()
-        if not _matches_model(model, model_substrings):
+        if model_substrings and not any(s.casefold() in model.casefold() for s in model_substrings):
             continue
-        concept_raw = str(summary.get("concept", "")).strip()
-        concept_key = norm_concept(concept_raw)
-        if concept_key not in wanted:
-            continue
-        family = _model_family(model)
+        concept = str(summary.get("concept", "")).strip()
+        if wanted is not None:
+            if norm_concept(concept) not in wanted:
+                continue
+            concept = wanted[norm_concept(concept)]
         method = base_method(str(summary.get("method", "")))
-        extra_spec = extras.get(concept_key)
-        if extra_spec is not None and not _allows_extra(extra_spec, family, method):
-            continue
         test_row = _pick_test_row(summary)
         rows.append(
             {
                 "model": model,
-                "family": family,
                 "method": method,
-                "concept": wanted[concept_key],
+                "concept": concept,
                 "train_eval": resolve_train_eval(summary),
                 "specificity": to_float(test_row.get("specificity")),
                 "efficacy": to_float(test_row.get("efficacy")),
@@ -226,8 +119,8 @@ def _extract_rows(
     return rows
 
 
-def _group_key(row: Dict[str, Any]) -> Tuple[str, str, str]:
-    return (row["family"], row["model"], row["method"])
+def _group_key(row: Dict[str, Any]) -> Tuple[str, str]:
+    return (row["model"], row["method"])
 
 
 def _markdown_table(headers: Sequence[str], body: Sequence[Sequence[str]]) -> str:
@@ -263,17 +156,15 @@ def _print_score_tables(
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     per_config: List[Dict[str, Any]] = []
     summaries: List[Dict[str, Any]] = []
-    groups: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = {}
+    groups: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
     for row in rows:
         groups.setdefault(_group_key(row), []).append(row)
 
     per_body: List[List[str]] = []
     summary_body: List[List[str]] = []
-    for family, model, method in sorted(groups):
-        by_concept = {r["concept"]: r for r in groups[(family, model, method)]}
-        group_concepts = _concepts_for_group(
-            concepts, family, method, present=by_concept
-        )
+    for model, method in sorted(groups):
+        by_concept = {r["concept"]: r for r in groups[(model, method)]}
+        group_concepts = list(concepts)
         metric_lists = {m: [] for m in METRICS}
         for concept in group_concepts:
             rec = by_concept.get(concept)
@@ -368,7 +259,8 @@ def main() -> None:
         f"Seed {args.seed} test scores from {args.checkpoints_root} "
         f"({len(rows)} concept rows, grouped by model and method)\n"
     )
-    per_config, summary_rows = _print_score_tables(rows, args.concepts)
+    concepts = args.concepts or sorted({r["concept"] for r in rows}, key=str.casefold)
+    per_config, summary_rows = _print_score_tables(rows, concepts)
     if args.out is not None:
         out_path = args.out if args.out.is_absolute() else ROOT_DIR / args.out
         summary_path = _summary_csv_path(out_path)
