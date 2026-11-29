@@ -74,9 +74,9 @@ Commit `fd83d09` (LoRA batch size 8 → 4) is one possible cause for the CRISP r
 
 **Status.** Cause unknown. The next diagnostic is to re-generate answers from the stored checkpoints (needs a GPU), which is on hold. New runs save the raw multiple-choice generations of the final test and of the post-relearning evaluation (`generations_*_mc.jsonl`, see the README), so this can be checked without a GPU re-run. Stored results don't have them.
 
-## 4. Open question: the 4-token answer budget for multiple-choice evaluation
+## 4. Open question: the short answer budget for multiple-choice evaluation
 
-**What.** Multiple-choice evaluation decodes greedily, generates at most 4 new tokens, and takes the first standalone `A`–`D` it finds. A model that starts with a preamble ("The answer is…") gets marked invalid, the same as a model that produces nonsense, so the invalid rate can't tell broken models from verbose ones. This protocol is unchanged since Clara's code.
+**What.** Multiple-choice evaluation decodes greedily and takes the first standalone `A`–`D` in the answer. It generates at most 4 new tokens for QA and similar-domain questions, and 6 for MMLU. A model that starts with a preamble ("The answer is…") gets marked invalid, the same as a model that produces nonsense, so the invalid rate can't tell broken models from verbose ones. This protocol is unchanged since Clara's code.
 
 **Which results.** Every multiple-choice metric, especially the invalid rates behind entries 2 and 3.
 
