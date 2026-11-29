@@ -194,8 +194,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--csv", type=Path, default=None, help="Also write the table to this CSV.")
     args = p.parse_args(argv)
 
-    import ember.erasure.methods  # noqa: F401  (registers methods; imports torch)
-    from ember.erasure.methods.base import get
+    from ember.erasure.methods.base import get  # imports torch; get() registers the methods
 
     rows = audit(args.root, args.limits, lambda m: list(get(m).hp_key_columns()))
     df = to_frame(rows)

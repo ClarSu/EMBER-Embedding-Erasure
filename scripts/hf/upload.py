@@ -12,12 +12,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 IGNORE_PATTERNS = ["*.tmp", "*.log", "__pycache__/*", ".DS_Store", "checkpoint-*/"]
-WEIGHT_FILE_MARKERS = (
-    "model.safetensors",
-    "pytorch_model.bin",
-    "adapter_model.safetensors",
-    "adapter_model.bin",
-)
 
 
 def is_adapter_checkpoint(concept_dir: Path) -> bool:

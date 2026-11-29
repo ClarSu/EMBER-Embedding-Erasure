@@ -112,7 +112,6 @@ def observe(config_path: str) -> Dict[str, Any]:
     from ember.erasure.paths import RunPaths
     from ember.erasure.recorder import RunColumns
     from ember.erasure.config import load_yaml
-    import ember.erasure.methods  # noqa: F401  (registers methods)
     from ember.erasure.methods.base import get
     from ember.erasure.pipeline import _hp_key
 

@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from ember.erasure import embed_edit, features, grid, io, log, mlp_edit
+from ember.erasure import embed_edit, features, grid, io, mlp_edit
 from ember.erasure.config import RunConfig
 from ember.erasure.methods.base import Method, register
 from ember.models import model_family

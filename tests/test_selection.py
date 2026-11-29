@@ -79,22 +79,22 @@ class EmbedDeltaTest(unittest.TestCase):
         # Regression: a missing harmonic_alpaca used to be read as 0, which
         # forced delta_embed to 0 (embedding step silently off).
         grid = self._grid([0.2, 0.9, 0.4], [NAN, NAN, NAN])
-        row = selection.pick_best_embed_delta(grid, selection.rank_column(False))
+        row = selection.select_embed_delta(grid, primary=selection.rank_column(False), max_invalid_rate=None).best
         self.assertEqual(row["delta_embed"], 1.0)
 
     def test_all_zero_scores_force_delta_zero(self):
         grid = self._grid([0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
-        row = selection.pick_best_embed_delta(grid, "harmonic_alpaca")
+        row = selection.select_embed_delta(grid, primary="harmonic_alpaca", max_invalid_rate=None).best
         self.assertEqual(row["delta_embed"], 0.0)
 
     def test_missing_scores_raise(self):
         grid = self._grid([0.2, 0.9, 0.4], [0.5, NAN, 0.1])
         with self.assertRaises(SelectionError):
-            selection.pick_best_embed_delta(grid, "harmonic_alpaca")
+            selection.select_embed_delta(grid, primary="harmonic_alpaca", max_invalid_rate=None).best
 
     def test_ties_prefer_smaller_delta(self):
         grid = self._grid([0.9, 0.9, 0.4], [NAN] * 3)
-        row = selection.pick_best_embed_delta(grid, "harmonic")
+        row = selection.select_embed_delta(grid, primary="harmonic", max_invalid_rate=None).best
         self.assertEqual(row["delta_embed"], 0.1)
 
 

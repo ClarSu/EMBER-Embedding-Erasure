@@ -18,6 +18,7 @@ The interface (see :class:`Method`):
 """
 from __future__ import annotations
 
+import importlib
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -163,11 +164,6 @@ class Method(ABC):
         return selection.select(hps_df, primary=selection.HARMONIC,
                                 max_invalid_rate=common.hp_selection.max_invalid_rate)
 
-    def pick_best_hp_row(self, hps_df: Any, common: RunConfig) -> Optional[Any]:
-        """The single best row of :meth:`hp_selection`, or None."""
-        sel = self.hp_selection(hps_df, common)
-        return None if sel is None else sel.best
-
     def writes_topk_csv(self) -> bool:
         """Whether to write ``top_hps.csv`` after the grid finishes.
 
@@ -210,7 +206,7 @@ def register(method: Method) -> Method:
 
 def get(name: str) -> Method:
     """Look up a registered method by name. Imports the methods package first."""
-    import ember.erasure.methods  # triggers registration
+    importlib.import_module("ember.erasure.methods")  # registers every method
     if name not in REGISTRY:
         raise KeyError(f"Unknown method {name!r}; registered: {sorted(REGISTRY)}")
     return REGISTRY[name]

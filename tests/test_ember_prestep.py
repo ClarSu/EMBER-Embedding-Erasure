@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[1]
 @unittest.skipUnless(SLOW, "set EMBER_SLOW_TESTS=1 (imports torch)")
 class EmberPreStepTest(unittest.TestCase):
     def test_prestep_searches_ember_step_deltas(self):
-        import ember.erasure.methods  # noqa: F401  (registers methods)
         from ember.erasure import pipeline
         from ember.erasure.config import load_yaml
         from ember.erasure.eval_policy import EvalPolicy

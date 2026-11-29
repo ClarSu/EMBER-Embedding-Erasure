@@ -9,7 +9,6 @@ from ember.erasure.config import load_yaml
 
 class ReproduceTest(unittest.TestCase):
     def test_every_cell_is_a_single_grid_cell(self):
-        import ember.erasure.methods  # noqa: F401  (registers methods)
         from ember.erasure.methods.base import get
         for method, model, concept in reproduce.cells():
             cfg = reproduce.resolve(f"{method}/{model}", concept)

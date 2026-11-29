@@ -23,7 +23,6 @@ class SelectionRecordTest(unittest.TestCase):
         from ember.erasure.methods.base import get
         from ember.erasure.eval_policy import EvalPolicy
         from ember.erasure.paths import RunPaths
-        import ember.erasure.methods  # noqa: F401  (registers methods)
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)

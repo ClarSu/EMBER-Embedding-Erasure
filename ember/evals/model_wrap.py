@@ -25,9 +25,6 @@ class WrappedHFModel:
     def tokenizer_name(self) -> str:
         return self.tokenizer.name_or_path
 
-    def is_it(self) -> bool:
-        return self.it
-
     def _family(self) -> str:
         """Model family from the tokenizer's name; unsupported models raise ValueError."""
         return model_family(self.tokenizer_name())
@@ -198,12 +195,6 @@ class WrappedHFModel:
                 outputs.append(self._extract_response(decoded))
 
         return outputs
-
-    def get_token_ids(self, prompt: str, wrap: bool = True) -> List[int]:
-        """Return the token ID sequence for a prompt (diagnostic helper)."""
-        text = self.wrap_prompt(prompt) if wrap else prompt
-        return self._tokenize([text])["input_ids"][0].tolist()
-
 
 def ensure_wrapped_model(model: Any, tokenizer: Any = None) -> WrappedHFModel:
     """Return a WrappedHFModel, or pass through if already wrapped."""

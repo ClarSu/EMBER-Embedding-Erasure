@@ -2,7 +2,7 @@ import json
 import random
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Any, Optional, Tuple
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "data"
@@ -69,16 +69,6 @@ class ConceptDataset:
 
     def __getitem__(self, idx: int) -> Tuple[str, str]:
         return self.data[idx]
-
-    def get_batches(self, batch_size: int) -> List[dict]:
-        batches: List[dict] = []
-        for i in range(0, len(self.data), batch_size):
-            batch = self.data[i: i + batch_size]
-            if not batch:
-                continue
-            prompts, labels = zip(*batch)
-            batches.append({"prompt": list(prompts), "label": list(labels)})
-        return batches
 
     def as_forget_retain(self, seed: Optional[int] = None) -> dict:
         """Return sentences split by role: ``{"forget": [...], "retain": [...]}``.

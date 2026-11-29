@@ -78,12 +78,6 @@ def topk(df: pd.DataFrame, k: int, primary: str) -> pd.DataFrame:
                             kind="mergesort").head(k)
 
 
-def pick_best_embed_delta(df: pd.DataFrame, primary: str,
-                          max_invalid_rate: Optional[float] = None) -> pd.Series:
-    """Best EMBER-grid row for one concept; see :func:`select_embed_delta`."""
-    return select_embed_delta(df, primary=primary, max_invalid_rate=max_invalid_rate).best
-
-
 def split_by_invalid_rate(df: pd.DataFrame, max_invalid_rate: float
                           ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Split rows into (passing, excluded) by the invalid-answer limit.
@@ -187,6 +181,6 @@ def select_embed_delta(df: pd.DataFrame, *, primary: str,
 __all__ = [
     "HARMONIC", "HARMONIC_ALPACA", "TIEBREAK_COLS", "INVALID_RATE_COLS",
     "SelectionError", "Selection",
-    "rank_column", "require_filled", "topk", "pick_best_embed_delta",
+    "rank_column", "require_filled", "topk",
     "split_by_invalid_rate", "select", "select_embed_delta",
 ]

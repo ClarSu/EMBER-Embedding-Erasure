@@ -183,16 +183,6 @@ def load_done_set(hp_csv: Path, key_cols: Sequence[str]) -> set:
 # ========================================================================== #
 
 # Ranking and tie-break rules live in ember.erasure.selection (torch-free).
-_TIEBREAK_COLS = selection.TIEBREAK_COLS
-
-def topk_per_concept(df: pd.DataFrame, k: int,
-                     primary: str = "harmonic") -> pd.DataFrame:
-    """Top-K rows by ``primary`` (descending), deterministic tie-breaks.
-
-    Raises :class:`selection.SelectionError` if any row lacks ``primary``.
-    """
-    return selection.topk(df, k=k, primary=primary)
-
 
 def write_topk(hp_csv: Path, out_path: Path, concept: str, *, k: int,
                max_invalid_rate: float) -> Optional["selection.Selection"]:
@@ -211,12 +201,6 @@ def write_topk(hp_csv: Path, out_path: Path, concept: str, *, k: int,
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sel.rows.to_csv(out_path, index=False)
     return sel
-
-
-def pick_best_embed_delta(df: pd.DataFrame, primary: str,
-                          max_invalid_rate: Optional[float] = None) -> pd.Series:
-    """Best EMBER-grid row for one concept; see :func:`selection.select_embed_delta`."""
-    return selection.pick_best_embed_delta(df, primary, max_invalid_rate)
 
 
 def load_best_embed_map(best_embed_csv: Path) -> Dict[str, float]:
@@ -322,7 +306,7 @@ __all__ = [
     "method_dir_name", "results_base", "baseline_dir",
     "read_csv_safe", "append_csv_row", "save_json_atomic",
     "load_done_set",
-    "topk_per_concept", "write_topk", "pick_best_embed_delta", "load_best_embed_map",
+    "write_topk", "load_best_embed_map",
     "ID_COLUMNS", "EMBED_COLUMNS",
     "SNMF_HP_COLUMNS", "RMU_HP_COLUMNS", "CRISP_HP_COLUMNS", "PISCES_HP_COLUMNS",
     "TRAIN_OPEN_METRICS", "TRAIN_MC_METRICS", "TEST_OPEN_METRICS", "TEST_MC_METRICS",
