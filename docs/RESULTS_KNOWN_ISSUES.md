@@ -96,7 +96,7 @@ Commit `fd83d09` (LoRA batch size 8 → 4) is one possible cause for the CRISP r
 
 **Which results.** `final_test_open.csv` from every run that skipped the judge.
 
-**Status.** Ignore those columns. The Phase 2 refactor will stop writing open-QA columns that a run did not compute.
+**Status.** Output bug. The Phase 2 refactor fixes it as part of writing only what a run computed. Until then, ignore those columns.
 
 ## 7. Ranking uses harmonic, not harmonic_alpaca
 
@@ -113,19 +113,3 @@ Commit `fd83d09` (LoRA batch size 8 → 4) is one possible cause for the CRISP r
 **Which results.** RMU results produced before `ea365c0`.
 
 **Status.** Known. Expect small differences when comparing RMU results from before and after that commit. Not re-run.
-
-## 9. Small drift on a fresh clone
-
-**What.** A fresh clone re-run on current hardware (H100 and L40S) matched the June results, except the post-relearning score, which came out 2 points lower (one question).
-
-**Which results.** None. This only bounds how closely runs reproduce.
-
-**Status.** Accepted as nondeterminism.
-
-## 10. EMBER picked delta 0 when the judge was skipped
-
-**What.** With the judge skipped, EMBER's delta selection always chose delta 0, which means no embedding step.
-
-**Which results.** None. No stored results were made with that combination.
-
-**Status.** Fixed on `main`.
