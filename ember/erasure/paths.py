@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from ember.erasure import io
 from ember.utils import _safe_concept, _safe_model_name
@@ -48,9 +48,9 @@ class RunPaths:
     ember_cache: Path
 
     @classmethod
-    def from_config(cls, cfg: Any, method: Optional[str] = None) -> "RunPaths":
-        """Paths for ``cfg``; ``method`` overrides ``cfg.method`` (the EMBER pre-step grid)."""
-        method = str(method or cfg.method).lower()
+    def from_config(cls, cfg: Any) -> "RunPaths":
+        """Every output path for ``cfg``."""
+        method = str(cfg.method).lower()
         mode = cfg.train_eval
         method_dir = io.method_dir_name(method, method != "ember" and bool(cfg.ember_step.enabled))
         model_dir = _safe_model_name(cfg.model_name)

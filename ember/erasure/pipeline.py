@@ -13,7 +13,7 @@ Four stages per run:
 """
 from __future__ import annotations
 
-import copy
+import dataclasses
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -215,9 +215,10 @@ def _resolve_ember_step(cfg: RunConfig, policy: EvalPolicy, paths: RunPaths,
     log.info("ember cache misses for %d concepts: %s", len(missing), missing)
     with log.stage("ember_grid"):
         ember_method = methods_base.get("ember")
-        sub_cfg = _override_concepts(cfg, missing)
+        ember_cfg = _ember_step_config(cfg, ember_method, missing)
+        log.info("ember pre-step deltas: %s", ember_cfg.method_cfg.deltas)
         _run_method_grid(
-            ember_method, sub_cfg, policy, RunPaths.from_config(cfg, method="ember"),
+            ember_method, ember_cfg, policy, RunPaths.from_config(ember_cfg),
             hf_model, tokenizer, baselines,
             best_embed_map={c: 0.0 for c in missing},
         )
@@ -230,10 +231,13 @@ def _resolve_ember_step(cfg: RunConfig, policy: EvalPolicy, paths: RunPaths,
     return {c: cached.get(c, 0.0) for c in cfg.concepts}
 
 
-def _override_concepts(cfg: RunConfig, concepts: List[str]) -> RunConfig:
-    out = copy.copy(cfg)
-    out.concepts = list(concepts)
-    return out
+def _ember_step_config(cfg: RunConfig, ember_method: methods_base.Method,
+                       concepts: List[str]) -> RunConfig:
+    """The run config for the EMBER pre-step grid: method ``ember``, searching
+    ``ember_step.deltas`` for ``concepts``. Everything else is the run's."""
+    return dataclasses.replace(
+        cfg, method="ember", concepts=list(concepts),
+        method_cfg=ember_method.config_class(deltas=list(cfg.ember_step.deltas)))
 
 
 # ========================================================================== #

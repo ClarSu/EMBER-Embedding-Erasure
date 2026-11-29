@@ -82,7 +82,8 @@ class EMBERStepConfig:
 
     Skipped when ``method == "ember"`` (EMBER is the method, not a pre-step).
     For other methods, when ``enabled=True`` a cached best-embed CSV from a
-    prior ember-only run is reused if present; otherwise the grid is run here.
+    prior ember-only run is reused if present; otherwise the EMBER grid runs
+    here over ``deltas``.
     """
     enabled: bool = False
     deltas: List[float] = field(default_factory=lambda: list(EMBER_DELTAS))
