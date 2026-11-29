@@ -226,9 +226,10 @@ def write_topk(hp_csv: Path, out_path: Path, concept: str, *, k: int,
     return sel
 
 
-def pick_best_embed_delta(df: pd.DataFrame, primary: str) -> pd.Series:
-    """Best EMBER-grid row for one concept; see :func:`selection.pick_best_embed_delta`."""
-    return selection.pick_best_embed_delta(df, primary)
+def pick_best_embed_delta(df: pd.DataFrame, primary: str,
+                          max_invalid_rate: Optional[float] = None) -> pd.Series:
+    """Best EMBER-grid row for one concept; see :func:`selection.select_embed_delta`."""
+    return selection.pick_best_embed_delta(df, primary, max_invalid_rate)
 
 
 def load_best_embed_map(best_embed_csv: Path) -> Dict[str, float]:

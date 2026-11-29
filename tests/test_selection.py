@@ -158,5 +158,34 @@ class InvalidRateLimitTest(unittest.TestCase):
         self.assertEqual(rec["max_invalid_rate"], 0.2)
 
 
+
+class EmbedDeltaInvalidLimitTest(unittest.TestCase):
+    """hp_selection.max_invalid_rate also applies to the EMBER best-delta pick."""
+
+    def _grid(self, qa_invalid):
+        return pd.DataFrame({"delta_embed": [0.1, 1.0, 10.0],
+                             "harmonic": [0.4, 0.6, 0.95],
+                             "harmonic_alpaca": [NAN] * 3,
+                             "qa_invalid": qa_invalid, "mmlu_invalid": [0.0] * 3})
+
+    def test_broken_delta_is_skipped(self):
+        # delta 10 scores best only because 90% of its QA answers are unparseable.
+        sel = selection.select_embed_delta(self._grid([0.0, 0.05, 0.9]),
+                                           primary="harmonic", max_invalid_rate=0.2)
+        self.assertEqual(sel.best["delta_embed"], 1.0)
+        self.assertEqual((sel.n_excluded, sel.none_passed), (1, False))
+
+    def test_no_eligible_delta_skips_embedding_step(self):
+        sel = selection.select_embed_delta(self._grid([0.5, 0.6, 0.9]),
+                                           primary="harmonic", max_invalid_rate=0.2)
+        self.assertEqual(sel.best["delta_embed"], 0.0)
+        self.assertTrue(sel.none_passed)
+
+    def test_no_limit_keeps_previous_behaviour(self):
+        sel = selection.select_embed_delta(self._grid([0.0, 0.05, 0.9]),
+                                           primary="harmonic", max_invalid_rate=None)
+        self.assertEqual(sel.best["delta_embed"], 10.0)
+
+
 if __name__ == "__main__":
     unittest.main()

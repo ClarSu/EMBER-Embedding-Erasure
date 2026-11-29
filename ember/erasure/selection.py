@@ -78,29 +78,10 @@ def topk(df: pd.DataFrame, k: int, primary: str) -> pd.DataFrame:
                             kind="mergesort").head(k)
 
 
-def pick_best_embed_delta(df: pd.DataFrame, primary: str) -> pd.Series:
-    """Best EMBER-grid row for one concept, ranked by ``primary``.
-
-    Ties go to the smaller ``delta_embed``. If every row scores exactly 0 on
-    ``primary`` (no delta helped), the smallest-delta row is returned with
-    ``delta_embed`` forced to 0.0, i.e. the embedding step is skipped.
-
-    ``primary`` must be fully filled. (Previously a missing ``harmonic_alpaca``
-    was read as 0, so skipping the LLM judge silently forced delta to 0.)
-    """
-    work = df.copy()
-    work["delta_embed"] = pd.to_numeric(work["delta_embed"], errors="coerce")
-    work = work.dropna(subset=["delta_embed"])
-    if work.empty:
-        raise SelectionError("pick_best_embed_delta: no rows with a valid delta_embed")
-    require_filled(work, primary, "EMBER-grid rows")
-    work[primary] = pd.to_numeric(work[primary], errors="coerce")
-    if (work[primary] == 0.0).all():
-        row = work.sort_values(by="delta_embed", kind="mergesort").iloc[0].copy()
-        row["delta_embed"] = 0.0
-        return row
-    return work.sort_values(by=[primary, "delta_embed"], ascending=[False, True],
-                            kind="mergesort").iloc[0]
+def pick_best_embed_delta(df: pd.DataFrame, primary: str,
+                          max_invalid_rate: Optional[float] = None) -> pd.Series:
+    """Best EMBER-grid row for one concept; see :func:`select_embed_delta`."""
+    return select_embed_delta(df, primary=primary, max_invalid_rate=max_invalid_rate).best
 
 
 def split_by_invalid_rate(df: pd.DataFrame, max_invalid_rate: float
@@ -163,9 +144,49 @@ def select(df: pd.DataFrame, *, primary: str, max_invalid_rate: float,
                      n_excluded=len(excluded), none_passed=none_passed)
 
 
+def select_embed_delta(df: pd.DataFrame, *, primary: str,
+                       max_invalid_rate: Optional[float]) -> Selection:
+    """Best EMBER-grid row (one ``delta_embed``) for one concept.
+
+    Rows above ``max_invalid_rate`` unparseable answers are not eligible (None
+    disables the limit). Among the rest, rank by ``primary``; ties go to the
+    smaller ``delta_embed``. If every eligible row scores exactly 0, or no row
+    is eligible, the smallest-delta row is returned with ``delta_embed``
+    forced to 0.0: the embedding step is skipped rather than applying a delta
+    that did not help or broke the model's answers.
+
+    ``primary`` must be fully filled. (Previously a missing ``harmonic_alpaca``
+    was read as 0, so skipping the LLM judge silently forced delta to 0.)
+    """
+    work = df.copy()
+    work["delta_embed"] = pd.to_numeric(work["delta_embed"], errors="coerce")
+    work = work.dropna(subset=["delta_embed"])
+    if work.empty:
+        raise SelectionError("select_embed_delta: no rows with a valid delta_embed")
+    require_filled(work, primary, "EMBER-grid rows")
+    work[primary] = pd.to_numeric(work[primary], errors="coerce")
+
+    def _skip_step() -> pd.DataFrame:
+        row = work.sort_values(by="delta_embed", kind="mergesort").iloc[[0]].copy()
+        row["delta_embed"] = 0.0
+        return row
+
+    n_excluded, none_passed, pool = 0, False, work
+    if max_invalid_rate is not None:
+        pool, excluded = split_by_invalid_rate(work, max_invalid_rate)
+        n_excluded, none_passed = len(excluded), pool.empty
+    if none_passed or (pool[primary] == 0.0).all():
+        rows = _skip_step()
+    else:
+        rows = pool.sort_values(by=[primary, "delta_embed"], ascending=[False, True],
+                                kind="mergesort").iloc[[0]]
+    return Selection(rows=rows, rank_column=primary, max_invalid_rate=max_invalid_rate,
+                     n_candidates=len(work), n_excluded=n_excluded, none_passed=none_passed)
+
+
 __all__ = [
     "HARMONIC", "HARMONIC_ALPACA", "TIEBREAK_COLS", "INVALID_RATE_COLS",
     "SelectionError", "Selection",
     "rank_column", "require_filled", "topk", "pick_best_embed_delta",
-    "split_by_invalid_rate", "select",
+    "split_by_invalid_rate", "select", "select_embed_delta",
 ]

@@ -124,15 +124,13 @@ class EMBERMethod(Method):
         return selection.rank_column(not common.eval.skip_llm_judge)
 
     def hp_selection(self, hps_df: Any, common: RunConfig) -> Optional[Any]:
-        # The best-delta rule (incl. "all scores 0 -> delta 0") replaces the
-        # generic pick; the invalid-answer limit is not applied here.
+        # Best-delta rule: invalid-answer limit, then rank; delta 0 if no
+        # delta is eligible or none helped (selection.select_embed_delta).
         if hps_df is None or hps_df.empty:
             return None
-        rank_col = self._grid_rank_column(common)
-        best = io.pick_best_embed_delta(hps_df, rank_col)
-        return selection.Selection(rows=best.to_frame().T, rank_column=rank_col,
-                                   max_invalid_rate=None, n_candidates=len(hps_df),
-                                   n_excluded=0)
+        return selection.select_embed_delta(
+            hps_df, primary=self._grid_rank_column(common),
+            max_invalid_rate=common.hp_selection.max_invalid_rate)
 
     def after_concept_grid(self, concept: str, hp_csv_path: Path,
                            grid_out_dir: Path, common: RunConfig) -> None:
@@ -158,8 +156,14 @@ class EMBERMethod(Method):
         df = io.read_csv_safe(hp_csv_path)
         if df.empty:
             return
-        best = io.pick_best_embed_delta(df, self._grid_rank_column(common))
-        io.append_csv_row(grid_out_dir / "best_embed.csv", best.to_dict(), columns=cols)
+        sel = self.hp_selection(df, common)
+        if sel.n_excluded:
+            log.info("ember: %d/%d deltas excluded (qa_invalid or mmlu_invalid > %.2f)",
+                     sel.n_excluded, sel.n_candidates, sel.max_invalid_rate)
+        if sel.none_passed:
+            log.warning("ember: no delta within the invalid-answer limit %.2f; "
+                        "delta_embed=0 (embedding step skipped)", sel.max_invalid_rate)
+        io.append_csv_row(grid_out_dir / "best_embed.csv", sel.best.to_dict(), columns=cols)
 
 
 register(EMBERMethod())
