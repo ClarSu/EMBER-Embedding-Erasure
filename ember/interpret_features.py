@@ -14,6 +14,7 @@ from tqdm import tqdm
 from google import genai  # type: ignore
 from google.genai import types  # type: ignore
 
+from ember.env import check_package_location
 from ember.timing import Timer
 from ember.utils import _safe_concept, _safe_model_name, update_timing
 
@@ -375,4 +376,5 @@ def main():
 
 
 if __name__ == "__main__":
+    check_package_location()
     main()

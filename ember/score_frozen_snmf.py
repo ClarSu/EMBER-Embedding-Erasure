@@ -51,7 +51,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from ember.env import load_env
+from ember.env import check_package_location, load_env
 
 load_env()  # before any torch / transformers / huggingface_hub import; see ember/env.py
 
@@ -106,4 +106,5 @@ def main(argv: list[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
+    check_package_location()
     main()
