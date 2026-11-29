@@ -20,6 +20,8 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from ember.display import short_path
+
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
 # CRISP, SNMF, and RMU are selected on multiple choice. PISCES is selected on
@@ -129,7 +131,7 @@ def _load_rows(checkpoints_root: Path) -> List[Dict[str, str]]:
         try:
             summary = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
-            print(f"[warn] failed to read {path}: {exc}")
+            print(f"[warn] failed to read {short_path(path)}: {exc}")
             continue
         if not isinstance(summary, dict):
             continue
@@ -138,7 +140,7 @@ def _load_rows(checkpoints_root: Path) -> List[Dict[str, str]]:
             continue
         test_row = _test_row(summary, method)
         if not test_row:
-            print(f"[warn] no final_test_{TEST_SPLIT_BY_METHOD[method]} row in {path}")
+            print(f"[warn] no final_test_{TEST_SPLIT_BY_METHOD[method]} row in {short_path(path)}")
             continue
         rows.append({
             "Base Model": str(summary.get("model_name", "")).strip(),
@@ -177,7 +179,7 @@ def main() -> None:
     rows.sort(key=_sort_key)
     out_path = args.out if args.out.is_absolute() else ROOT_DIR / args.out
     _write_csv(out_path, rows)
-    print(f"Wrote {len(rows)} rows to {out_path}")
+    print(f"Wrote {len(rows)} rows to {short_path(out_path)}")
 
 
 if __name__ == "__main__":

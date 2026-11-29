@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Iterable, List, Optional, Sequence, Tuple
 
 from ember.local_datasets import DATA_DIR, DEFAULT_NEUTRAL_PATH, ConceptDataset
+from ember.display import short_path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -211,7 +212,7 @@ def main() -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
                         encoding="utf-8")
-    print(f"Wrote {args.out} ({len(args.concepts)} concepts, {args.n} forget + {args.n} retain)")
+    print(f"Wrote {short_path(args.out)} ({len(args.concepts)} concepts, {args.n} forget + {args.n} retain)")
 
 
 if __name__ == "__main__":

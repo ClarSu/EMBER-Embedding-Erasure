@@ -23,6 +23,8 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import yaml
 
+from ember.display import short_path
+
 
 MODEL_FAMILY_TO_NAME = {
     "Gemma": "google/gemma-2-2b-it",
@@ -526,9 +528,9 @@ def main() -> None:
     found = total_expected - missing_checkpoints
     match_rate = (total_metric_matched / total_metric_compared) if total_metric_compared else 0.0
 
-    print(f"Wrote: {summary_csv}")
-    print(f"Wrote: {detailed_csv}")
-    print(f"Wrote: {triage_csv}")
+    print(f"Wrote: {short_path(summary_csv)}")
+    print(f"Wrote: {short_path(detailed_csv)}")
+    print(f"Wrote: {short_path(triage_csv)}")
     print(
         "Overview: "
         f"expected={total_expected}, found={found}, missing={missing_checkpoints}, "

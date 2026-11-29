@@ -10,6 +10,8 @@ from typing import List
 
 import pandas as pd
 
+from ember.display import short_path
+
 POTENTIAL_COLUMNS = [
     "model",
     "concept",
@@ -111,5 +113,5 @@ def judge_shortlist(
         potential = potential.reindex(columns=POTENTIAL_COLUMNS)
     out_path = concept_dir / "potential_features.csv"
     potential.to_csv(out_path, index=False)
-    print(f"Wrote {len(potential)} member rows to {out_path}")
+    print(f"Wrote {len(potential)} member rows to {short_path(out_path)}")
     return out_path

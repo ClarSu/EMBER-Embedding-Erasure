@@ -6,6 +6,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from ember.display import short_path
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -21,7 +23,7 @@ def main() -> None:
         local_dir=str(local_dir),
         allow_patterns=["**/mlp/**"],
     )
-    print(f"Downloaded MLP features to {local_dir}")
+    print(f"Downloaded MLP features to {short_path(local_dir)}")
 
 
 if __name__ == "__main__":

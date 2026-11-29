@@ -33,6 +33,7 @@ from ember.evals.mmlu import evaluate_mmlu_generation, load_mmlu_items
 from ember.evals.model_wrap import ensure_wrapped_model
 from ember.evals.open_qa import evaluate_open_qa
 from ember.evals.schema import BaselineResult
+from ember.display import short_path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "data"
@@ -60,7 +61,7 @@ def _save_sample(set_name: str, model_safe: str,
     out_path = SAMPLES_DIR / f"samples_{set_name}_{model_safe}.json"
     out_path.write_text(json.dumps(sampled, ensure_ascii=False, indent=2),
                         encoding="utf-8")
-    print(f"[baseline] saved {k} sampled examples to {out_path}")
+    print(f"[baseline] saved {k} sampled examples to {short_path(out_path)}")
 
 
 def _uses_llm_judge(set_name: str) -> bool:
@@ -174,13 +175,13 @@ def compute_or_read_baseline(
     }
     baseline_path.write_text(json.dumps(data, ensure_ascii=False, indent=2),
                              encoding="utf-8")
-    print(f"[baseline] saved baseline to {baseline_path}")
+    print(f"[baseline] saved baseline to {short_path(baseline_path)}")
 
     if correct_ids is not None and not set_name.startswith("alpaca_"):
         correct_path = model_dir / baseline_path.name.replace("baseline_", "correct_ids_")
         correct_path.write_text(json.dumps(correct_ids, ensure_ascii=False, indent=2),
                                 encoding="utf-8")
-        print(f"[baseline] saved {len(correct_ids)} correct IDs to {correct_path}")
+        print(f"[baseline] saved {len(correct_ids)} correct IDs to {short_path(correct_path)}")
 
     return BaselineResult(
         set_name=set_name,

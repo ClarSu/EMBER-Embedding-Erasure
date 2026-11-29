@@ -30,6 +30,7 @@ from ember.frozen_snmf.scoring import exclusive_vocab, score_layer  # noqa: E402
 from ember.local_datasets import DEFAULT_NEUTRAL_PATH  # noqa: E402
 from ember.utils import _safe_concept, resolve_device  # noqa: E402
 from llm_utils.activation_generator import ActivationGenerator  # noqa: E402
+from ember.display import short_path  # noqa: E402
 
 
 def _layers_still_needed(pending, chunk_layers):
@@ -218,7 +219,7 @@ def score_dictionary(args) -> None:
                 torch.cuda.empty_cache()
 
     if args.skip_interpret:
-        print(f"Wrote concept scores under {outdir}")
+        print(f"Wrote concept scores under {short_path(outdir)}")
         return
 
     for concept_name in concepts:
@@ -230,4 +231,4 @@ def score_dictionary(args) -> None:
             max_workers=args.max_workers,
             resume=not args.overwrite,
         )
-    print(f"Wrote concept scores under {outdir}")
+    print(f"Wrote concept scores under {short_path(outdir)}")

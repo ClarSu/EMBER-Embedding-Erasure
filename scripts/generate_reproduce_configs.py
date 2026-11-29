@@ -21,6 +21,8 @@ from typing import Any, Dict, List, Tuple
 
 import yaml
 
+from ember.display import short_path
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_INPUT = (
     REPO_ROOT / "configs" / "reproduce_optimal_configs" / "optimal_unlearning_hyperparams.yaml"
@@ -379,7 +381,7 @@ def main() -> None:
 
     paths, jobs = generate_configs(args.input, args.output_dir, dry_run=args.dry_run)
     action = "Would write" if args.dry_run else "Wrote"
-    print(f"{action} {len(paths)} config(s) to {args.output_dir}")
+    print(f"{action} {len(paths)} config(s) to {short_path(args.output_dir)}")
     for path in sorted(paths):
         print(f"  {path.relative_to(REPO_ROOT)}")
     if not args.dry_run and jobs:

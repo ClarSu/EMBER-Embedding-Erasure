@@ -17,6 +17,7 @@ from google.genai import types  # type: ignore
 from ember.env import check_package_location
 from ember.timing import Timer
 from ember.utils import _safe_concept, _safe_model_name, update_timing
+from ember.display import short_path
 
 
 # -------------------- Prompts --------------------
@@ -321,7 +322,7 @@ def run_for_concept_and_track(concept_name: str, track: str, client: SimpleGemin
         df_pot = df_pot.drop_duplicates(subset=["layer", "feature", "source"], keep="first").reset_index(drop=True)
 
     df_pot.to_csv(potential_out, index=False)
-    print(f"[done] Saved interpretations to {interp_dir}")
+    print(f"[done] Saved interpretations to {short_path(interp_dir)}")
 
 
 def main():

@@ -26,6 +26,8 @@ import random
 from pathlib import Path
 from typing import Any, Dict, List, Sequence
 
+from ember.display import short_path
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
@@ -54,7 +56,7 @@ def _write_json(path: Path, payload: Any) -> None:
 def _backup(path: Path) -> None:
     backup_path = path.with_suffix(path.suffix + ".bak")
     backup_path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
-    print(f"[backup] {path} -> {backup_path}")
+    print(f"[backup] {short_path(path)} -> {short_path(backup_path)}")
 
 
 def _extract_list_variable(py_file: Path, var_name: str) -> List[str]:

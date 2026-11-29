@@ -26,6 +26,7 @@ import pandas as pd
 
 from ember.erasure import selection
 from ember.utils import _safe_model_name
+from ember.display import short_path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 RESULTS_DIR = ROOT_DIR / "results"
@@ -79,7 +80,7 @@ def read_csv_safe(path: Path) -> pd.DataFrame:
     try:
         return pd.read_csv(path)
     except Exception as e:
-        print(f"[io] WARN: failed to read {path}: {type(e).__name__}: {e}")
+        print(f"[io] WARN: failed to read {short_path(path)}: {type(e).__name__}: {e}")
         return pd.DataFrame()
 
 

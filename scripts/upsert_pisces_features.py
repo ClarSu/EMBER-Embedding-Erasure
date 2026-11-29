@@ -21,6 +21,8 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List
 
+from ember.display import short_path
+
 
 def _read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -33,7 +35,7 @@ def _write_json(path: Path, payload: Any) -> None:
 def _backup(path: Path) -> None:
     b = path.with_suffix(path.suffix + ".bak")
     b.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
-    print(f"[backup] {path} -> {b}")
+    print(f"[backup] {short_path(path)} -> {short_path(b)}")
 
 
 def _normalize_features(raw_features: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -116,7 +118,7 @@ def main() -> None:
     print(f"  concept: {concept_name}")
     print(f"  features: {len(features)}")
     print(f"  action: {'replaced' if replaced else 'appended'}")
-    print(f"  target: {features_path}")
+    print(f"  target: {short_path(features_path)}")
 
 
 if __name__ == "__main__":

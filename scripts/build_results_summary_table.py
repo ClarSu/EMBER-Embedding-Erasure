@@ -21,6 +21,8 @@ import math
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
+from ember.display import short_path
+
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
 SNMF_HP_COLUMNS = [
@@ -329,7 +331,7 @@ def _load_summaries(checkpoints_root: Path) -> List[Dict[str, Any]]:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except Exception as exc:
-            print(f"[warn] failed to read {path}: {exc}")
+            print(f"[warn] failed to read {short_path(path)}: {exc}")
             continue
         if not isinstance(data, dict):
             continue
@@ -360,7 +362,7 @@ def main() -> None:
         out_path = ROOT_DIR / out_path
 
     _write_csv(out_path, OUTPUT_COLUMNS, rows)
-    print(f"Wrote {len(rows)} rows to {out_path}")
+    print(f"Wrote {len(rows)} rows to {short_path(out_path)}")
 
 
 if __name__ == "__main__":

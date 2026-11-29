@@ -43,6 +43,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from ember.display import short_path
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = REPO_ROOT / "mf_outputs"
 KINDS = ("pickles", "csvs", "interpretations")
@@ -216,7 +218,7 @@ def main() -> None:
     root = args.root.resolve()
     local_files = iter_feature_files(root, models)
 
-    print(f"Local root : {root}")
+    print(f"Local root : {short_path(root)}")
     print(f"Hub dataset: {repo_id}")
     print(f"Models     : {models or '(all)'}")
     print(f"Local files: {len(local_files)}")

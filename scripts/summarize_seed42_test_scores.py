@@ -26,6 +26,8 @@ import statistics
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from ember.display import short_path
+
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
 DEFAULT_CONCEPTS = [
@@ -237,7 +239,7 @@ def _load_summaries(checkpoints_root: Path) -> List[Dict[str, Any]]:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except Exception as exc:
-            print(f"[warn] failed to read {path}: {exc}")
+            print(f"[warn] failed to read {short_path(path)}: {exc}")
             continue
         if isinstance(data, dict):
             summaries.append(data)
@@ -443,8 +445,8 @@ def main() -> None:
         summary_path = _summary_csv_path(out_path)
         _write_csv(out_path, per_config, ["model", "method", "concept", *METRICS])
         _write_csv(summary_path, summary_rows, SUMMARY_FIELDS)
-        print(f"Wrote {len(per_config)} per-config rows to {out_path}")
-        print(f"Wrote {len(summary_rows)} mean/std rows to {summary_path}")
+        print(f"Wrote {len(per_config)} per-config rows to {short_path(out_path)}")
+        print(f"Wrote {len(summary_rows)} mean/std rows to {short_path(summary_path)}")
 
 
 if __name__ == "__main__":
