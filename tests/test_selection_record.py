@@ -17,7 +17,8 @@ import pandas as pd
 @unittest.skipUnless(os.environ.get("EMBER_SLOW_TESTS"), "set EMBER_SLOW_TESTS=1")
 class SelectionRecordTest(unittest.TestCase):
     def test_pick_and_record(self):
-        from ember.erasure import checkpoints, pipeline
+        from ember.erasure import pipeline
+        from ember.erasure.recorder import RunRecorder
         from ember.erasure.config import RunConfig
         from ember.erasure.methods.base import get
         from ember.erasure.eval_policy import EvalPolicy
@@ -54,16 +55,16 @@ class SelectionRecordTest(unittest.TestCase):
                 "max_invalid_rate": 0.2, "n_candidates": 3,
                 "n_excluded_invalid": 2, "none_passed_invalid_limit": False})
 
-            ckpt = RunPaths.from_config(cfg).checkpoint("Golf")
+            paths = RunPaths.from_config(cfg)
+            ckpt = paths.checkpoint("Golf")
             ckpt.mkdir(parents=True)
-            checkpoints.save_checkpoint_evaluation_data(
-                cfg, "Golf", ckpt, train_concept_dir=train_dir,
-                final_mc_csv=tmp / "final_test_mc.csv",
-                final_open_csv=tmp / "final_test_open.csv",
+            RunRecorder(cfg, "rmu", paths).write_summary(
+                "Golf", ckpt, selected_row=best,
                 selected_hyperparameters={"lr": 3e-4, "alpha": 300.0},
                 selection=record)
             summary = json.loads((ckpt / "evaluation" / "evaluation_summary.json").read_text())
             self.assertEqual(summary["selection"], record)
+            self.assertAlmostEqual(summary["train"]["top_hps_valid"][0]["harmonic"], 0.82)
 
 
 if __name__ == "__main__":

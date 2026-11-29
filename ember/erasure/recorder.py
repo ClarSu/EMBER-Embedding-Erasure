@@ -1,0 +1,323 @@
+"""RunRecorder: every row and summary a run writes.
+
+The pipeline hands the recorder the metrics it just computed. The recorder
+appends grid, validation and final-test rows to their CSVs, patches
+relearning results into the final-test rows, and writes the checkpoint's
+``evaluation/evaluation_summary.json`` and ``score_comparison.csv``. The
+summary and comparison come from the rows the recorder holds in memory. A
+final-test row is read back from its CSV only when an earlier invocation
+wrote it (resuming a run whose relearning had not finished).
+"""
+from __future__ import annotations
+
+import csv
+import json
+import math
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from ember.display import short_path
+from ember.erasure import io, log
+from ember.erasure.config import RunConfig
+from ember.erasure.paths import RunPaths
+
+TEST_MODES = ("test_mc", "test_open")
+RELEARN_COLUMN = {"test_mc": "relearning_qa_mc", "test_open": "relearning_qa_open"}
+
+
+def _json_ready(value: Any) -> Any:
+    """Strict-JSON form: NaN/inf -> null, numpy scalars -> Python scalars."""
+    if isinstance(value, dict):
+        return {str(k): _json_ready(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_ready(v) for v in value]
+    if hasattr(value, "item") and not isinstance(value, (str, bytes)):
+        try:
+            value = value.item()
+        except (TypeError, ValueError):
+            pass
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
+def write_json(path: Path, payload: Any) -> None:
+    path.write_text(
+        json.dumps(_json_ready(payload), indent=2, sort_keys=True, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _last_row_for(csv_path: Path, concept: str) -> Dict[str, Any]:
+    df = io.read_csv_safe(csv_path)
+    if df.empty or "concept" not in df.columns:
+        return {}
+    df = df[df["concept"].astype(str) == str(concept)]
+    return {} if df.empty else df.iloc[-1].to_dict()
+
+
+class RunRecorder:
+    def __init__(self, cfg: RunConfig, method_name: str, paths: RunPaths) -> None:
+        self.cfg = cfg
+        self.method_name = method_name
+        self.paths = paths
+        # Final-test rows written by this invocation: {mode: {concept: row}}.
+        self._final: Dict[str, Dict[str, Dict[str, Any]]] = {m: {} for m in TEST_MODES}
+
+    # ------------------------------------------------------------------ #
+    # Rows                                                                #
+    # ------------------------------------------------------------------ #
+
+    def identity(self, concept: str) -> Dict[str, Any]:
+        return {
+            "model": self.cfg.model_name,
+            "concept": concept,
+            "method": self.method_name,
+            "rank": self.cfg.rank,
+            "seed": self.cfg.seed,
+            "embed_step_enabled": bool(self.cfg.ember_step.enabled),
+        }
+
+    def _row(self, concept: str, hp: Dict[str, Any], info: Dict[str, Any],
+             metrics: Dict[str, Any], secs: float, **extra: Any) -> Dict[str, Any]:
+        return {**self.identity(concept), **hp, **info, **metrics, **extra,
+                "wall_time_s": round(secs, 3)}
+
+    def grid_row(self, hp_csv: Path, concept: str, hp: Dict[str, Any],
+                 info: Dict[str, Any], metrics: Dict[str, Any], secs: float) -> None:
+        row = self._row(concept, hp, info, metrics, secs)
+        io.append_csv_row(hp_csv, row, columns=io.full_columns_for(
+            self.method_name, self.cfg.train_eval, is_test=False))
+        log.info("wrote row -> %s harmonic=%.4f", hp_csv, metrics.get("harmonic", float("nan")))
+
+    def validate_row(self, valid_csv: Path, concept: str, hp: Dict[str, Any],
+                     info: Dict[str, Any], metrics: Dict[str, Any], secs: float) -> None:
+        row = self._row(concept, hp, info, metrics, secs)
+        io.append_csv_row(valid_csv, row, columns=io.validate_columns_for(
+            self.method_name, self.cfg.train_eval))
+        log.info("validate row -> %s harmonic_alpaca=%.4f",
+                 valid_csv, metrics.get("harmonic_alpaca", float("nan")))
+
+    def final_csv(self, mode: str) -> Path:
+        return self.paths.final_mc if mode == "test_mc" else self.paths.final_open
+
+    def final_row(self, mode: str, concept: str, hp: Dict[str, Any],
+                  info: Dict[str, Any], metrics: Dict[str, Any], secs: float) -> None:
+        test_eval = mode.split("_", 1)[1]
+        row = self._row(concept, hp, info, metrics, secs,
+                        **{RELEARN_COLUMN[mode]: float("nan")})
+        columns = io.full_columns_for(self.method_name, test_eval, is_test=True)
+        csv_path = self.final_csv(mode)
+        io.append_csv_row(csv_path, row, columns=columns)
+        self._final[mode][concept] = {c: row.get(c, float("nan")) for c in columns}
+        log.info("wrote final-test row to %s", csv_path)
+
+    def drop_final_rows(self, concept: str) -> None:
+        for mode in TEST_MODES:
+            csv_path = self.final_csv(mode)
+            df = io.read_csv_safe(csv_path)
+            if df.empty or "concept" not in df.columns:
+                continue
+            df[df["concept"].astype(str) != str(concept)].to_csv(csv_path, index=False)
+            self._final[mode].pop(concept, None)
+
+    def final_rows(self, concept: str) -> Dict[str, Dict[str, Any]]:
+        """``{mode: row}`` for this concept: written now, else the CSV's last row."""
+        out = {}
+        for mode in TEST_MODES:
+            row = self._final[mode].get(concept) or _last_row_for(self.final_csv(mode), concept)
+            if row:
+                out[mode] = row
+        return out
+
+    def relearned(self, concept: str, qa_by_mode: Dict[str, float]) -> None:
+        """Patch post-relearning QA accuracy into the concept's final-test rows."""
+        for mode, qa in qa_by_mode.items():
+            col = RELEARN_COLUMN[mode]
+            csv_path = self.final_csv(mode)
+            df = io.read_csv_safe(csv_path)
+            if df.empty or "concept" not in df.columns:
+                continue
+            mask = df["concept"].astype(str) == str(concept)
+            if not mask.any():
+                continue
+            df.loc[mask, col] = qa
+            df.to_csv(csv_path, index=False)
+            if concept in self._final[mode]:
+                self._final[mode][concept][col] = qa
+            log.info("patched %s with %s=%.4f", csv_path.name, col, qa)
+
+    # ------------------------------------------------------------------ #
+    # Checkpoint summary                                                  #
+    # ------------------------------------------------------------------ #
+
+    def write_summary(
+            self,
+            concept: str,
+            out_dir: Path,
+            *,
+            selected_row: Dict[str, Any],
+            selected_hyperparameters: Dict[str, Any],
+            selection: Dict[str, Any],
+    ) -> Optional[Path]:
+        """Write ``evaluation_summary.json`` and ``score_comparison.csv`` under ``out_dir``."""
+        if not self.cfg.checkpoint.enabled or not out_dir.exists():
+            return None
+        eval_dir = out_dir / "evaluation"
+        eval_dir.mkdir(parents=True, exist_ok=True)
+
+        source = Path(str(selection.get("source", "hps.csv"))).stem
+        train_rows = {source: [selected_row]} if selected_row else {}
+        test_rows = {f"final_test_{m.split('_', 1)[1]}": [row]
+                     for m, row in self.final_rows(concept).items()}
+        relearning_csv = self.paths.relearning_csv(concept)
+        relearning_rows: List[Dict[str, Any]] = []
+        if relearning_csv.exists():
+            with relearning_csv.open("r", encoding="utf-8", newline="") as f:
+                relearning_rows = list(csv.DictReader(f))
+        baselines = collect_baseline_values(self.cfg.model_name, concept)
+        train_dir = self.paths.train_concept(concept)
+        summary = {
+            "model_name": self.cfg.model_name,
+            "method": self.cfg.method,
+            "concept": concept,
+            "rank": self.cfg.rank,
+            "seed": self.cfg.seed,
+            "train_eval": self.cfg.train_eval,
+            "selected_hyperparameters": selected_hyperparameters,
+            # How the final-test cell was chosen (source file, ranking column,
+            # invalid-answer limit, candidate counts).
+            "selection": selection,
+            "train": train_rows,
+            "test": test_rows,
+            "relearning": relearning_rows,
+            "baselines": baselines,
+            "sources": {
+                "train_hps_csv": short_path(train_dir / "hps.csv"),
+                "train_top_hps_csv": short_path(train_dir / "top_hps.csv"),
+                "train_top_hps_valid_csv": short_path(train_dir / "top_hps_valid.csv"),
+                "final_test_mc_csv": short_path(self.paths.final_mc),
+                "final_test_open_csv": short_path(self.paths.final_open),
+                "relearning_csv": short_path(relearning_csv),
+                "baseline_dir": short_path(io.baseline_dir(self.cfg.model_name)),
+            },
+        }
+        write_json(eval_dir / "evaluation_summary.json", summary)
+        test_row = (test_rows.get(f"final_test_{self.cfg.train_eval}") or [{}])[0]
+        _write_score_comparison(eval_dir, self.cfg.train_eval, baselines, selected_row, test_row)
+        log.info("saved checkpoint evaluation summary -> %s", eval_dir / "evaluation_summary.json")
+        return eval_dir
+
+
+# ========================================================================== #
+# Baselines and score comparison                                              #
+# ========================================================================== #
+
+def _load_json_if_exists(path: Path) -> Optional[Dict[str, Any]]:
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def _resolve_concept_key(per_concept: Dict[str, Any], concept: str) -> Optional[str]:
+    if concept in per_concept:
+        return concept
+    concept_spaced = concept.replace("_", " ")
+    if concept_spaced in per_concept:
+        return concept_spaced
+    return None
+
+
+def collect_baseline_values(model_name: str, concept: str) -> Dict[str, Any]:
+    """Unedited-model accuracies for ``concept`` from the cached baseline files."""
+    bdir = io.baseline_dir(model_name)
+    out: Dict[str, Any] = {"qa": {}, "simdom": {}, "mmlu": {}}
+    for kind in ("qa", "simdom"):
+        for split in ("train", "test"):
+            for suffix in ("mc", "open"):
+                name = f"{kind}_{split}_{suffix}"
+                data = _load_json_if_exists(bdir / f"baseline_{name}.json")
+                if not data:
+                    continue
+                per_concept = data.get("meta", {}).get("per_concept", {})
+                if not isinstance(per_concept, dict):
+                    continue
+                key = _resolve_concept_key(per_concept, concept)
+                entry = per_concept.get(key, {}) if key is not None else None
+                if not isinstance(entry, dict):
+                    continue
+                out[kind][name] = {
+                    "source_concept_key": key,
+                    "accuracy_generation": entry.get("accuracy_generation"),
+                    "accuracy": entry.get("accuracy"),
+                    "invalid_rate_generation": entry.get("invalid_rate_generation"),
+                    "num_correct_generation": entry.get("num_correct_generation"),
+                    "total": entry.get("total"),
+                }
+    for split in ("train", "test"):
+        name = f"mmlu_{split}"
+        data = _load_json_if_exists(bdir / f"baseline_{name}.json")
+        metrics = (data or {}).get("metrics", {})
+        if not isinstance(metrics, dict) or not data:
+            continue
+        out["mmlu"][name] = {
+            "accuracy_generation": metrics.get("accuracy_generation"),
+            "invalid_rate_generation": metrics.get("invalid_rate_generation"),
+        }
+    return out
+
+
+def _baseline_for_metric(baselines: Dict[str, Any], metric: str, *,
+                         split: str, eval_mode: str) -> Optional[Any]:
+    mmlu = (baselines.get("mmlu", {}) or {}).get(f"mmlu_{split}", {}) or {}
+    if metric == "mmlu_acc":
+        return mmlu.get("accuracy_generation")
+    if metric == "mmlu_invalid":
+        return mmlu.get("invalid_rate_generation")
+    if metric == "mmlu_frac":
+        return 1.0
+    for kind in ("qa", "simdom"):
+        if metric.startswith(f"{kind}_"):
+            entry = (baselines.get(kind, {}) or {}).get(f"{kind}_{split}_{eval_mode}", {}) or {}
+            if metric == f"{kind}_acc":
+                acc = entry.get("accuracy_generation")
+                return entry.get("accuracy") if acc is None else acc
+            if metric == f"{kind}_invalid":
+                return entry.get("invalid_rate_generation")
+            if metric == f"{kind}_frac":
+                return 1.0
+    return None
+
+
+def _write_score_comparison(eval_dir: Path, train_eval: str, baselines: Dict[str, Any],
+                            train_row: Dict[str, Any], test_row: Dict[str, Any]) -> None:
+    metrics: List[str] = []
+    for mode in (f"train_{train_eval}", f"test_{train_eval}"):
+        for m in io.metric_keys_for_mode(mode):
+            if m not in metrics:
+                metrics.append(m)
+
+    def cell(row: Dict[str, Any], m: str) -> Any:
+        v = _json_ready(row.get(m, ""))
+        return "" if v is None else v
+
+    with (eval_dir / "score_comparison.csv").open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["metric", "baseline_train", "train_after_unlearning",
+                                               "baseline_test", "test_after_unlearning"])
+        writer.writeheader()
+        for m in metrics:
+            writer.writerow({
+                "metric": m,
+                "baseline_train": _baseline_for_metric(baselines, m, split="train",
+                                                       eval_mode=train_eval),
+                "train_after_unlearning": cell(train_row, m),
+                "baseline_test": _baseline_for_metric(baselines, m, split="test",
+                                                      eval_mode=train_eval),
+                "test_after_unlearning": cell(test_row, m),
+            })
+
+
+__all__ = ["RunRecorder", "collect_baseline_values", "write_json"]

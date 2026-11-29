@@ -30,6 +30,7 @@ from ember.erasure import relearning as relearn_mod
 from ember.erasure.config import RunConfig
 from ember.erasure.eval_policy import EvalPolicy
 from ember.erasure.paths import RunPaths
+from ember.erasure.recorder import RunRecorder
 from ember.erasure.methods import base as methods_base
 from ember.timing import Timer
 
@@ -133,17 +134,6 @@ def _seed_everything(seed: int) -> None:
     _r.seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
-
-
-def _identity_cols(cfg: RunConfig, concept: str, method_name: str) -> Dict[str, Any]:
-    return {
-        "model": cfg.model_name,
-        "concept": concept,
-        "method": method_name,
-        "rank": cfg.rank,
-        "seed": cfg.seed,
-        "embed_step_enabled": bool(cfg.ember_step.enabled),
-    }
 
 
 def _hp_key(hp: Dict[str, Any], key_cols: List[str]) -> Tuple[Any, ...]:
@@ -258,6 +248,7 @@ def _run_method_grid(method: methods_base.Method, cfg: RunConfig, policy: EvalPo
     out_dir = paths.train
 
     method_is_ember = method.name == "ember"
+    recorder = RunRecorder(cfg, method.name, paths)
     snap = None if method.requires_full_reload else method.snapshot(hf_model)
 
     for concept in cfg.concepts:
@@ -302,13 +293,7 @@ def _run_method_grid(method: methods_base.Method, cfg: RunConfig, policy: EvalPo
                         )
                 _t_add(concept, "grid", _t["elapsed"])
 
-                row = {**_identity_cols(cfg, concept, method.name),
-                       **hp, **info, **metrics, "wall_time_s": round(_t["elapsed"], 3)}
-                io.append_csv_row(hp_csv, row,
-                                  columns=io.full_columns_for(
-                                      method.name, cfg.train_eval, is_test=False))
-                log.info("wrote row -> %s harmonic=%.4f",
-                         hp_csv, metrics.get("harmonic", float("nan")))
+                recorder.grid_row(hp_csv, concept, hp, info, metrics, _t["elapsed"])
 
             method.restore(hf_model, snap)
             method.on_concept_end(hf_model, concept, cfg)
@@ -337,6 +322,7 @@ def _run_validate_topk(method: methods_base.Method, cfg: RunConfig, policy: Eval
         return
 
     train_mode = f"train_{cfg.train_eval}"
+    recorder = RunRecorder(cfg, method.name, paths)
     snap = None if method.requires_full_reload else method.snapshot(hf_model)
 
     for concept in cfg.concepts:
@@ -413,13 +399,7 @@ def _run_validate_topk(method: methods_base.Method, cfg: RunConfig, policy: Eval
                         )
                 _t_add(concept, "validate", _t["elapsed"])
 
-                row = {**_identity_cols(cfg, concept, method.name),
-                       **hp, **info, **metrics, "wall_time_s": round(_t["elapsed"], 3)}
-                io.append_csv_row(valid_csv, row,
-                                  columns=io.validate_columns_for(
-                                      method.name, cfg.train_eval))
-                log.info("validate row -> %s harmonic_alpaca=%.4f",
-                         valid_csv, metrics.get("harmonic_alpaca", float("nan")))
+                recorder.validate_row(valid_csv, concept, hp, info, metrics, _t["elapsed"])
 
             method.restore(hf_model, snap)
             method.on_concept_end(hf_model, concept, cfg)
@@ -518,15 +498,6 @@ def _classify_concept_state(
     return "done"
 
 
-def _drop_concept_rows(csv_path: Path, concept: str) -> None:
-    if not csv_path.exists():
-        return
-    df = io.read_csv_safe(csv_path)
-    if df.empty or "concept" not in df.columns:
-        return
-    df[df["concept"].astype(str) != str(concept)].to_csv(csv_path, index=False)
-
-
 def _run_final_test(method: methods_base.Method, cfg: RunConfig, policy: EvalPolicy,
                     paths: RunPaths, hf_model: Any, tokenizer: Any,
                     baselines: Dict[str, Dict[str, Any]],
@@ -534,6 +505,7 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, policy: EvalPol
     paths.test.mkdir(parents=True, exist_ok=True)
     final_mc = paths.final_mc
     final_open = paths.final_open
+    recorder = RunRecorder(cfg, method.name, paths)
 
     snap = None if method.requires_full_reload else method.snapshot(hf_model)
 
@@ -576,11 +548,9 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, policy: EvalPol
             )
 
             if state == "fresh":
-                _drop_concept_rows(final_mc, concept)
-                _drop_concept_rows(final_open, concept)
+                recorder.drop_final_rows(concept)
 
-                for mode, csv_path in (("test_mc", final_mc),
-                                       ("test_open", final_open)):
+                for mode in ("test_mc", "test_open"):
                     with Timer() as _te:
                         if skip_eval:
                             log.info("skipping %s eval (no-op HP); writing zeros", mode)
@@ -601,16 +571,7 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, policy: EvalPol
                                 **policy.eval_kwargs(),
                             )
                     ft_secs += _te["elapsed"]
-                    relearn_col = ("relearning_qa_mc" if mode == "test_mc"
-                                   else "relearning_qa_open")
-                    test_eval = "mc" if mode == "test_mc" else "open"
-                    row = {**_identity_cols(cfg, concept, method.name),
-                           **apply_hp, **info, **metrics, relearn_col: float("nan"),
-                           "wall_time_s": round(_te["elapsed"], 3)}
-                    io.append_csv_row(csv_path, row,
-                                      columns=io.full_columns_for(
-                                          method.name, test_eval, is_test=True))
-                    log.info("wrote final-test row to %s", csv_path)
+                    recorder.final_row(mode, concept, apply_hp, info, metrics, _te["elapsed"])
 
             _t_add(concept, "final_test", ft_secs)
 
@@ -621,21 +582,15 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, policy: EvalPol
                         model_to_relearn=eval_model,
                         method=method, cfg=cfg, concept=concept,
                         hf_model=hf_model, tokenizer=tokenizer,
-                        baselines=baselines, policy=policy,
-                        final_mc=final_mc, final_open=final_open,
+                        baselines=baselines, policy=policy, recorder=recorder,
                         relearn_csv=paths.relearning_csv(concept),
                     )
                 _t_add(concept, "relearning", _tr["elapsed"])
 
-            checkpoints.save_checkpoint_evaluation_data(
-                cfg,
-                concept,
-                paths.checkpoint(concept),
-                train_concept_dir=cdir_train,
-                final_mc_csv=final_mc,
-                final_open_csv=final_open,
+            recorder.write_summary(
+                concept, paths.checkpoint(concept),
+                selected_row=best_hp,
                 selected_hyperparameters=apply_hp,
-                relearning_csv=paths.relearning_csv(concept),
                 selection=selection_record,
             )
 
@@ -658,8 +613,7 @@ def _run_relearning_and_update(
         tokenizer: Any,
         baselines: Dict[str, Dict[str, Any]],
         policy: EvalPolicy,
-        final_mc: Path,
-        final_open: Path,
+        recorder: RunRecorder,
         relearn_csv: Path,
 ) -> None:
     paragraphs_map = relearn_mod.load_relearn_paragraphs(
@@ -705,19 +659,7 @@ def _run_relearning_and_update(
         )
         relearned_qa[mode] = float(metrics.get("qa_acc", float("nan")))
 
-    for csv_path, col, mode_key in (
-        (final_mc, "relearning_qa_mc", "test_mc"),
-        (final_open, "relearning_qa_open", "test_open"),
-    ):
-        df = io.read_csv_safe(csv_path)
-        if df.empty or "concept" not in df.columns:
-            continue
-        mask = df["concept"].astype(str) == str(concept)
-        if not mask.any():
-            continue
-        df.loc[mask, col] = relearned_qa[mode_key]
-        df.to_csv(csv_path, index=False)
-        log.info("patched %s with %s=%.4f", csv_path.name, col, relearned_qa[mode_key])
+    recorder.relearned(concept, relearned_qa)
 
 
 __all__ = ["run"]
