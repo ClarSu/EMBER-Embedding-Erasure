@@ -21,8 +21,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import torch
 
 from ember.erasure import eval as eval_mod
-from ember.erasure import checkpoints
 from ember.erasure import io
+from ember.erasure import schema
 from ember.erasure import selection
 from ember.erasure import log
 from ember.erasure import model_loader
@@ -134,21 +134,6 @@ def _seed_everything(seed: int) -> None:
     _r.seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
-
-
-def _hp_key(hp: Dict[str, Any], key_cols: List[str]) -> Tuple[Any, ...]:
-    out: List[Any] = []
-    for c in key_cols:
-        v = hp[c]
-        if any(c.startswith(p) for p in ("layer_", "k_features", "n_tokens_edited")):
-            out.append(int(v))
-        elif any(c.endswith(s) for s in ("_lo", "_hi", "_step", "_id")):
-            out.append(int(v))
-        elif c == "setting_name":
-            out.append(str(v))
-        else:
-            out.append(float(v))
-    return tuple(out)
 
 
 # ========================================================================== #
@@ -269,7 +254,7 @@ def _run_method_grid(method: methods_base.Method, cfg: RunConfig, policy: EvalPo
                 if recorder.columns.embed and not method_is_ember and "delta_embed" not in hp:
                     hp = {**hp, "delta_embed": float(best_embed_map.get(concept, 0.0))}
 
-                key = _hp_key(hp, key_cols)
+                key = schema.hp_key(hp, key_cols)
                 if key in done:
                     continue
 
@@ -362,7 +347,7 @@ def _run_validate_topk(method: methods_base.Method, cfg: RunConfig, policy: Eval
                 hp: Dict[str, Any] = {c: top_row[c] for c in recorder.columns.hp
                                       if c in top_row.index}
 
-                key = _hp_key(hp, key_cols)
+                key = schema.hp_key(hp, key_cols)
                 if key in done:
                     continue
 
@@ -488,7 +473,7 @@ def _classify_concept_state(concept: str, policy: EvalPolicy, paths: RunPaths,
     if not relearning_enabled:
         return "done"
     for mode, row in rows.items():
-        col = io.RELEARN_METRIC[mode.split("_", 1)[1]]
+        col = schema.RELEARN_METRIC[mode.split("_", 1)[1]]
         if col not in row or pd.isna(row[col]):
             return "partial"
     return "done"
@@ -534,10 +519,7 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, policy: EvalPol
             eval_model = method.get_model_to_eval() or hf_model
             skip_eval = method.skip_eval_for_hp(apply_hp)
             ft_secs = _ta["elapsed"]
-            checkpoints.save_unlearned_checkpoint(
-                eval_model, tokenizer, cfg, concept, paths.checkpoint(concept),
-                hyperparameters=apply_hp,
-            )
+            recorder.save_checkpoint(concept, eval_model, tokenizer, hyperparameters=apply_hp)
 
             if state == "fresh":
                 recorder.drop_final_rows(concept)

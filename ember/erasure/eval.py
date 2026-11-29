@@ -8,6 +8,7 @@ from ember.evals import baselines as _baselines_mod
 from ember.evals import orchestrator as _orchestrator_mod
 
 from ember.erasure import io as ember_io
+from ember.erasure import schema
 
 VALID_MODES = ("train_open", "train_mc", "test_open", "test_mc")
 
@@ -76,7 +77,7 @@ def evaluate_model(
         skip_llm_judge=skip_llm_judge,
     )
 
-    normalized = ember_io.normalize_metrics_for_mode(mode, raw_metrics)
+    normalized = schema.normalize_metrics_for_mode(mode, raw_metrics)
     return normalized, records
 
 

@@ -1,10 +1,11 @@
-"""RunRecorder: every row and summary a run writes.
+"""RunRecorder: every row, summary and checkpoint a run writes.
 
 The pipeline hands the recorder the metrics it just computed. The recorder
 appends grid, validation and final-test rows to their CSVs, patches
-relearning results into the final-test rows, and writes the checkpoint's
-``evaluation/evaluation_summary.json`` and ``score_comparison.csv``. The
-summary and comparison come from the rows the recorder holds in memory. A
+relearning results into the final-test rows, saves the unlearned model, and
+writes the checkpoint's ``evaluation/evaluation_summary.json`` and
+``score_comparison.csv``. The summary and comparison come from the rows the
+recorder holds in memory. A
 final-test row is read back from its CSV only when an earlier invocation
 wrote it (resuming a run whose relearning had not finished).
 """
@@ -15,60 +16,16 @@ import json
 import math
 import shutil
 from pathlib import Path
-from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from ember.display import short_path
-from ember.erasure import io, log
+from ember.erasure import io, log, schema
 from ember.erasure.config import RunConfig
 from ember.erasure.eval_policy import EvalPolicy
 from ember.erasure.paths import GENERATION_FILES, RunPaths
 
 TEST_MODES = ("test_mc", "test_open")
 RELEARN_COLUMN = {"test_mc": "relearning_qa_mc", "test_open": "relearning_qa_open"}
-
-
-@dataclass(frozen=True)
-class RunColumns:
-    """Columns a run writes: only settings it uses and metrics it computes.
-
-    - EMBER embedding columns (delta_embed, k_features_embed,
-      n_tokens_edited) only for EMBER itself or with ember_step enabled;
-      delta_embed is then also part of the resume key.
-    - Alpaca columns only where Alpaca is scored: the EMBER grid with the
-      judge on; validation and final test with eval.alpaca and the judge on.
-    - The open-QA final-test file only with the judge on.
-    """
-    embed: bool
-    hp: List[str]
-    hp_key: List[str]
-    grid: List[str]
-    validate: List[str]
-    final: Dict[str, List[str]]
-
-    @classmethod
-    def for_run(cls, method: Any, cfg: RunConfig, policy: EvalPolicy) -> "RunColumns":
-        name = method.name
-        embed = name == "ember" or bool(cfg.ember_step.enabled)
-        keep = (lambda c: True) if embed else (lambda c: c not in io.EMBED_COLUMNS)
-        hp = [c for c in method.hp_columns() if keep(c)]
-        hp_key = [c for c in method.hp_key_columns() if keep(c)]
-        base = io.ID_COLUMNS + (io.EMBED_COLUMNS if embed else []) + io.hp_columns_for(name)
-        train = io.metric_keys_for_mode(f"train_{cfg.train_eval}")
-        alpaca = io.ALPACA_METRICS
-        grid_alpaca = name == "ember" and policy.ember_grid_alpaca
-        final = {}
-        for mode in policy.final_test_modes:
-            test_eval = mode.split("_", 1)[1]
-            final[mode] = (base + io.metric_keys_for_mode(f"train_{test_eval}")
-                           + (alpaca if policy.alpaca else [])
-                           + [io.RELEARN_METRIC[test_eval], "wall_time_s"])
-        return cls(
-            embed=embed, hp=hp, hp_key=hp_key,
-            grid=base + train + (alpaca if grid_alpaca else []) + ["wall_time_s"],
-            validate=base + train + (alpaca if policy.alpaca else []) + ["wall_time_s"],
-            final=final,
-        )
 
 
 def _json_ready(value: Any) -> Any:
@@ -138,7 +95,7 @@ class RunRecorder:
         self.method_name = method.name
         self.paths = paths
         self.policy = policy
-        self.columns = RunColumns.for_run(method, cfg, policy)
+        self.columns = schema.RunColumns.for_run(method, cfg, policy)
         # Final-test rows written by this invocation: {mode: {concept: row}}.
         self._final: Dict[str, Dict[str, Dict[str, Any]]] = {m: {} for m in TEST_MODES}
 
@@ -242,8 +199,32 @@ class RunRecorder:
             log.info("patched %s with %s=%.4f", csv_path.name, col, qa)
 
     # ------------------------------------------------------------------ #
-    # Checkpoint summary                                                  #
+    # Checkpoint: weights and summary                                     #
     # ------------------------------------------------------------------ #
+
+    def save_checkpoint(self, concept: str, model: Any, tokenizer: Any, *,
+                        hyperparameters: Optional[Dict[str, Any]] = None) -> Optional[Path]:
+        """Save the unlearned model, tokenizer and ``unlearned_checkpoints.json``."""
+        if not self.cfg.checkpoint.enabled:
+            return None
+        out_dir = self.paths.checkpoint(concept)
+        if out_dir.is_dir() and any(out_dir.iterdir()) and not self.cfg.overwrite:
+            log.info("checkpoint already exists at %s; skip save", out_dir)
+            return out_dir
+        out_dir.mkdir(parents=True, exist_ok=True)
+        log.info("saving unlearned checkpoint -> %s", out_dir)
+        model.save_pretrained(out_dir)
+        tokenizer.save_pretrained(out_dir)
+        write_json(out_dir / "unlearned_checkpoints.json", {
+            "method": self.cfg.method,
+            "model_name": self.cfg.model_name,
+            "concept": concept,
+            "rank": self.cfg.rank,
+            "seed": self.cfg.seed,
+            "train_eval": self.cfg.train_eval,
+            "hyperparameters": hyperparameters or {},
+        })
+        return out_dir
 
     def write_summary(
             self,
@@ -399,7 +380,7 @@ def _write_score_comparison(eval_dir: Path, train_eval: str, baselines: Dict[str
 
     metrics: List[str] = []
     for mode in (f"train_{train_eval}", f"test_{train_eval}"):
-        for m in io.metric_keys_for_mode(mode):
+        for m in schema.metric_keys_for_mode(mode):
             if m not in metrics and computed(m):
                 metrics.append(m)
 

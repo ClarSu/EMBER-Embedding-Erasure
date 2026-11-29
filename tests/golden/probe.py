@@ -110,10 +110,9 @@ def observe(config_path: str) -> Dict[str, Any]:
     os.environ.setdefault("GOOGLE_API_KEY", "golden-fixture-placeholder")
     from ember.erasure.eval_policy import EvalPolicy
     from ember.erasure.paths import RunPaths
-    from ember.erasure.recorder import RunColumns
+    from ember.erasure.schema import RunColumns, hp_key
     from ember.erasure.config import load_yaml
     from ember.erasure.methods.base import get
-    from ember.erasure.pipeline import _hp_key
 
     if config_path.startswith(REPRODUCE_PREFIX):
         from ember.reproduce import resolve
@@ -134,7 +133,7 @@ def observe(config_path: str) -> Dict[str, Any]:
         hp = dict(c)
         if run_columns.embed and method.name != "ember" and "delta_embed" not in hp:
             hp["delta_embed"] = 0.0  # placeholder for the EMBER step's per-concept delta
-        keys.append(list(_hp_key(hp, key_cols)))
+        keys.append(list(hp_key(hp, key_cols)))
 
     run_paths = RunPaths.from_config(cfg)
     paths = {

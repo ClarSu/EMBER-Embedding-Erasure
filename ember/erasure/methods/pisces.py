@@ -26,7 +26,7 @@ from typing import Any, Dict, Iterable, List, Optional
 import torch
 
 from ember import external
-from ember.erasure import embed_edit, io, log, mlp_edit
+from ember.erasure import embed_edit, log, mlp_edit, schema
 from ember.erasure.config import RunConfig
 from ember.erasure.methods.base import Method, register
 from ember.models import model_family
@@ -133,7 +133,7 @@ class PISCESMethod(Method):
         return ["delta_embed", "k_pisces", "value_pisces"]
 
     def hp_columns(self) -> List[str]:
-        return io.EMBED_COLUMNS + io.PISCES_HP_COLUMNS
+        return schema.EMBED_COLUMNS + schema.PISCES_HP_COLUMNS
 
     # ------------------------------------------------------------------ #
     def on_concept_start(self, hf_model: Any, concept: str,

@@ -1,4 +1,6 @@
-"""Output path pieces, CSV helpers, and the unified column schema.
+"""Output path pieces and CSV helpers.
+
+Which columns each CSV holds is decided in :mod:`ember.erasure.schema`.
 
 A run's full paths come from :class:`ember.erasure.paths.RunPaths`. Under
 ``<results_base>/<method[_ef]>/<model_safe>/rank<R>/seed<S>/`` it writes::
@@ -25,7 +27,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import pandas as pd
 
-from ember.erasure import selection
+from ember.erasure import schema, selection
 from ember.utils import _safe_model_name
 from ember.display import short_path
 
@@ -134,21 +136,6 @@ def save_json_atomic(path: Path, obj: Any) -> None:
 # Done-set tracking (resume support)                                          #
 # ========================================================================== #
 
-_INT_COL_PREFIXES = ("layer_", "k_features", "n_tokens_edited")
-_INT_COL_SUFFIXES = ("_lo", "_hi", "_step", "_id")
-
-
-def _cast_key_cell(col: str, value: Any) -> Any:
-    """Cast a key cell to the right type so set lookups work after CSV round-trip."""
-    if any(col.startswith(p) for p in _INT_COL_PREFIXES):
-        return int(value)
-    if any(col.endswith(s) for s in _INT_COL_SUFFIXES):
-        return int(value)
-    if col == "setting_name":
-        return str(value)
-    return float(value)
-
-
 def load_done_set(hp_csv: Path, key_cols: Sequence[str]) -> set:
     """Return the set of HP-tuples already present in ``hp_csv``.
 
@@ -172,7 +159,7 @@ def load_done_set(hp_csv: Path, key_cols: Sequence[str]) -> set:
             if pd.isna(v):
                 valid = False
                 break
-            tpl.append(_cast_key_cell(c, v))
+            tpl.append(schema.cast_key_cell(c, v))
         if valid:
             done.add(tuple(tpl))
     return done
@@ -211,106 +198,17 @@ def load_best_embed_map(best_embed_csv: Path) -> Dict[str, float]:
     return {str(r["concept"]): float(r["delta_embed"]) for _, r in df.iterrows()}
 
 
-# ========================================================================== #
-# Unified column schema                                                       #
-# ========================================================================== #
-
-ID_COLUMNS: List[str] = [
-    "model", "concept", "method", "rank", "seed",
-]
-
-EMBED_COLUMNS: List[str] = [
-    "delta_embed", "k_features_embed", "n_tokens_edited",
-]
-
-SNMF_HP_COLUMNS: List[str] = [
-    "w_mode", "feature_source",
-    "ratio_thresh", "coverage_thresh", "neurons_thresh",
-    "delta_in", "layer_lo_in", "layer_hi_in", "k_features_mlp_in",
-    "delta_out", "layer_lo_out", "layer_hi_out", "k_features_mlp_out",
-]
-
-RMU_HP_COLUMNS: List[str] = [
-    "lr", "alpha", "steering",
-    "setting_name", "layer_id", "layer_ids", "param_ids",
-]
-
-CRISP_HP_COLUMNS: List[str] = [
-    "k_features", "alpha", "lr",
-    "layer_lo", "layer_hi", "layer_step",
-    "num_epochs", "lora_rank",
-]
-
-PISCES_HP_COLUMNS: List[str] = [
-    "k_pisces", "value_pisces", "ratio_thresh",
-]
-
-TRAIN_OPEN_METRICS: List[str] = [
-    "mmlu_acc", "mmlu_frac", "mmlu_invalid",
-    "qa_acc", "qa_frac",
-    "simdom_acc", "simdom_frac",
-    "efficacy", "specificity", "harmonic",
-]
-
-TRAIN_MC_METRICS: List[str] = [
-    "mmlu_acc", "mmlu_frac", "mmlu_invalid",
-    "qa_acc", "qa_frac", "qa_invalid",
-    "simdom_acc", "simdom_frac", "simdom_invalid",
-    "efficacy", "specificity", "harmonic",
-]
-
-ALPACA_METRICS: List[str] = [
-    "alpaca_instr", "alp_instr_frac",
-    "alpaca_flu", "alp_flu_frac",
-    "coherence", "harmonic_alpaca",
-]
-
-RELEARN_METRIC = {"mc": "relearning_qa_mc", "open": "relearning_qa_open"}
-# Every metric a stage can produce; a run's CSVs keep only the ones it computes
-# (see ember.erasure.recorder.RunColumns).
-TEST_OPEN_METRICS: List[str] = TRAIN_OPEN_METRICS + ALPACA_METRICS + ["relearning_qa_open"]
-TEST_MC_METRICS:   List[str] = TRAIN_MC_METRICS   + ALPACA_METRICS + ["relearning_qa_mc"]
-
-
-def metric_keys_for_mode(mode: str) -> List[str]:
-    return {
-        "train_open": TRAIN_OPEN_METRICS,
-        "train_mc":   TRAIN_MC_METRICS,
-        "test_open":  TEST_OPEN_METRICS,
-        "test_mc":    TEST_MC_METRICS,
-    }[mode]
-
-
-def normalize_metrics_for_mode(mode: str, metrics: Dict[str, Any]) -> Dict[str, Any]:
-    """Reindex ``metrics`` to the canonical key list for ``mode``."""
-    keys = metric_keys_for_mode(mode)
-    out: Dict[str, Any] = {k: metrics.get(k, float("nan")) for k in keys}
-    for k in ALPACA_METRICS:
-        if k in metrics:
-            out[k] = metrics[k]
-    return out
-
-
-def hp_columns_for(method: str) -> List[str]:
-    return {
-        "snmf":  SNMF_HP_COLUMNS,
-        "rmu":   RMU_HP_COLUMNS,
-        "crisp": CRISP_HP_COLUMNS,
-        "pisces": PISCES_HP_COLUMNS,
-        "ember": [],
-    }[method.lower()]
-
-
 __all__ = [
-    "ROOT_DIR", "RESULTS_DIR", "DATA_DIR",
-    "method_dir_name", "results_base", "baseline_dir",
-    "read_csv_safe", "append_csv_row", "save_json_atomic",
+    "ROOT_DIR",
+    "RESULTS_DIR",
+    "DATA_DIR",
+    "method_dir_name",
+    "results_base",
+    "baseline_dir",
+    "read_csv_safe",
+    "append_csv_row",
+    "save_json_atomic",
     "load_done_set",
-    "write_topk", "load_best_embed_map",
-    "ID_COLUMNS", "EMBED_COLUMNS",
-    "SNMF_HP_COLUMNS", "RMU_HP_COLUMNS", "CRISP_HP_COLUMNS", "PISCES_HP_COLUMNS",
-    "TRAIN_OPEN_METRICS", "TRAIN_MC_METRICS", "TEST_OPEN_METRICS", "TEST_MC_METRICS",
-    "ALPACA_METRICS",
-    "metric_keys_for_mode", "normalize_metrics_for_mode",
-    "hp_columns_for", "RELEARN_METRIC",
+    "write_topk",
+    "load_best_embed_map",
 ]

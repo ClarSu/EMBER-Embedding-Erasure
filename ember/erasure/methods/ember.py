@@ -19,7 +19,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import pandas as pd
 
-from ember.erasure import embed_edit, features, io, log, selection
+from ember.erasure import embed_edit, features, io, log, schema, selection
 from ember.erasure.config import EMBER_DELTAS, RunConfig
 from ember.erasure.eval_policy import EvalPolicy
 from ember.erasure.methods.base import Method, register
@@ -78,7 +78,7 @@ class EMBERMethod(Method):
         return ["delta_embed"]
 
     def hp_columns(self) -> List[str]:
-        return io.EMBED_COLUMNS
+        return schema.EMBED_COLUMNS
 
     # ------------------------------------------------------------------ #
     # Apply / snapshot                                                    #
@@ -143,8 +143,7 @@ class EMBERMethod(Method):
     def after_concept_grid(self, concept: str, hp_csv_path: Path,
                            grid_out_dir: Path, common: RunConfig) -> None:
         """Append this concept's best-delta row to the shared ``best_embed.csv``."""
-        from ember.erasure.recorder import RunColumns
-        cols = RunColumns.for_run(self, common, EvalPolicy.from_config(common)).grid
+        cols = schema.RunColumns.for_run(self, common, EvalPolicy.from_config(common)).grid
         if self._no_features:
             zero_row = {
                 "concept": concept,

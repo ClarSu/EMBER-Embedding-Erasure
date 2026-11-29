@@ -30,9 +30,8 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 import torch
 
 from ember import external
-from ember.erasure import embed_edit, io, log
+from ember.erasure import embed_edit, grid, log, schema
 from ember.erasure.config import RunConfig
-from ember.erasure import grid
 from ember.erasure.methods.base import Method, register
 from ember.local_datasets import ConceptDataset
 from ember.models import model_family
@@ -298,7 +297,7 @@ class CRISPMethod(Method):
                 "layer_lo", "layer_hi", "layer_step"]
 
     def hp_columns(self) -> List[str]:
-        return io.EMBED_COLUMNS + io.CRISP_HP_COLUMNS
+        return schema.EMBED_COLUMNS + schema.CRISP_HP_COLUMNS
 
     # ------------------------------------------------------------------ #
     def on_concept_start(self, hf_model: Any, concept: str,

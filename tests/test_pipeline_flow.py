@@ -91,8 +91,8 @@ class PipelineFlowTest(unittest.TestCase):
                 return ["delta_embed", "lr", "alpha", "steering", "setting_name"]
 
             def hp_columns(self):
-                from ember.erasure import io
-                return io.EMBED_COLUMNS + io.RMU_HP_COLUMNS
+                from ember.erasure import schema
+                return schema.EMBED_COLUMNS + schema.RMU_HP_COLUMNS
 
             def apply(self, hf_model, tokenizer, hp, concept, common):
                 return {"layer_id": 7, "delta_embed": float(hp.get("delta_embed", 0.0)),

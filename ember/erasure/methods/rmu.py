@@ -23,7 +23,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 import torch
 
 from ember import external
-from ember.erasure import embed_edit, grid, io, log
+from ember.erasure import embed_edit, grid, log, schema
 from ember.erasure.config import RunConfig
 from ember.erasure.methods.base import Method, register
 from ember.erasure.hf_layers import decoder_layers, rmu_module_str
@@ -215,7 +215,7 @@ class RMUMethod(Method):
         return ["delta_embed", "lr", "alpha", "steering", "setting_name"]
 
     def hp_columns(self) -> List[str]:
-        return io.EMBED_COLUMNS + io.RMU_HP_COLUMNS
+        return schema.EMBED_COLUMNS + schema.RMU_HP_COLUMNS
 
     # ------------------------------------------------------------------ #
     def on_concept_start(self, hf_model: Any, concept: str,

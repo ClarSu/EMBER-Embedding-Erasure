@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from ember.erasure import embed_edit, features, grid, io, mlp_edit
+from ember.erasure import embed_edit, features, grid, mlp_edit, schema
 from ember.erasure.config import RunConfig
 from ember.erasure.methods.base import Method, register
 from ember.models import model_family
@@ -154,7 +154,7 @@ class SNMFMethod(Method):
         ]
 
     def hp_columns(self) -> List[str]:
-        return io.EMBED_COLUMNS + io.SNMF_HP_COLUMNS
+        return schema.EMBED_COLUMNS + schema.SNMF_HP_COLUMNS
 
     # ------------------------------------------------------------------ #
     # Per-concept setup / teardown                                       #
