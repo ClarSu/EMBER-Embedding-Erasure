@@ -142,6 +142,9 @@ The `_ef` suffix marks runs that used EMBER as a pre-step (method + EMBER). Metr
 include efficacy, specificity, MMLU retention, Alpaca instruction-following and
 fluency, the harmonic aggregate, and post-relearning accuracy.
 
+See [docs/EVALUATION_NOTES.md](docs/EVALUATION_NOTES.md) for how this setup differs from
+Clara's published one and for notes on the evaluation protocol.
+
 Output files hold only what the run computed:
 - **EMBER columns:** `delta_embed`, `k_features_embed` and `n_tokens_edited` appear only
   for EMBER or with `ember_step.enabled`.
