@@ -3,7 +3,7 @@
 
 Reads:
   - configs/reproduce/selected_hyperparameters.yaml
-  - unlearned_checkpoints/**/evaluation/evaluation_summary.json
+  - outputs/checkpoints/**/evaluation/evaluation_summary.json
 
 Writes:
   - comparison_summary.csv      (one row per expected checkpoint)
@@ -65,13 +65,13 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--checkpoints-root",
         type=Path,
-        default=Path("unlearned_checkpoints"),
+        default=Path("outputs/checkpoints"),
         help="Root containing checkpoint evaluation_summary.json files.",
     )
     p.add_argument(
         "--out-dir",
         type=Path,
-        default=Path("results/reproduce_optimal_compare"),
+        default=Path("outputs/reports/reproduce_optimal_compare"),
         help="Output directory for comparison CSV files.",
     )
     p.add_argument(

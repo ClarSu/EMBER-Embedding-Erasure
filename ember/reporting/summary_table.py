@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Build a compact summary CSV from saved unlearning checkpoints.
 
-Reads ``unlearned_checkpoints/**/evaluation/evaluation_summary.json`` (chosen
+Reads ``outputs/checkpoints/**/evaluation/evaluation_summary.json`` (chosen
 hyperparameter configurations) and writes one row per checkpoint with train/test
 metrics and a method-specific config tuple.
 
 Example::
 
     python -m ember.reporting summary \\
-        --checkpoints-root unlearned_checkpoints \\
-        --out results/summary_table.csv
+        --checkpoints-root outputs/checkpoints \\
+        --out outputs/reports/summary_table.csv
 """
 
 from __future__ import annotations
@@ -96,13 +96,13 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--checkpoints-root",
         type=Path,
-        default=Path("unlearned_checkpoints"),
+        default=Path("outputs/checkpoints"),
         help="Root directory containing saved checkpoints.",
     )
     p.add_argument(
         "--out",
         type=Path,
-        default=Path("results/summary_table.csv"),
+        default=Path("outputs/reports/summary_table.csv"),
         help="Output CSV path.",
     )
     return p.parse_args()

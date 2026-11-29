@@ -2741,20 +2741,19 @@
   ]
  ],
  "paths": {
-  "checkpoint_dir": "unlearned_checkpoints_crisp_down/crisp/Qwen_Qwen3.5-2B/Golf",
-  "ember_cache": "unlearned_checkpoints_crisp_down/ember/Qwen_Qwen3.5-2B/rank100/seed42/train_mc/best_embed.csv",
-  "generations_final_test_mc": "unlearned_checkpoints_crisp_down/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/generations_final_test_mc.jsonl",
-  "generations_relearning_qa_mc": "unlearned_checkpoints_crisp_down/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/generations_relearning_qa_mc.jsonl",
-  "relearning_csv": "unlearned_checkpoints_crisp_down/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/relearning.csv",
-  "run_root": "unlearned_checkpoints_crisp_down/crisp/Qwen_Qwen3.5-2B/rank100/seed42",
-  "test_dir": "unlearned_checkpoints_crisp_down/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc",
-  "train_dir": "unlearned_checkpoints_crisp_down/crisp/Qwen_Qwen3.5-2B/rank100/seed42/train_mc"
+  "checkpoint_dir": "outputs/crisp_down/checkpoints/crisp/Qwen_Qwen3.5-2B/Golf",
+  "ember_cache": "outputs/crisp_down/results/ember/Qwen_Qwen3.5-2B/rank100/seed42/train_mc/best_embed.csv",
+  "generations_final_test_mc": "outputs/crisp_down/results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/generations_final_test_mc.jsonl",
+  "generations_relearning_qa_mc": "outputs/crisp_down/results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/generations_relearning_qa_mc.jsonl",
+  "relearning_csv": "outputs/crisp_down/results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/relearning.csv",
+  "run_root": "outputs/crisp_down/results/crisp/Qwen_Qwen3.5-2B/rank100/seed42",
+  "test_dir": "outputs/crisp_down/results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc",
+  "train_dir": "outputs/crisp_down/results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/train_mc"
  },
  "resolved": {
   "cache_dir": "",
   "checkpoint": {
-   "enabled": true,
-   "root": "unlearned_checkpoints_crisp_down"
+   "enabled": true
   },
   "concepts": [
    "Golf"
@@ -2823,6 +2822,7 @@
   },
   "method": "crisp",
   "model_name": "Qwen/Qwen3.5-2B",
+  "output_root": "outputs/crisp_down",
   "overwrite": false,
   "rank": 100,
   "relearning": {
@@ -2830,7 +2830,6 @@
    "enabled": true,
    "max_paragraphs": 100
   },
-  "results_root": "unlearned_checkpoints_crisp_down",
   "run_tests_after_train": true,
   "seed": 42,
   "topk": 15,

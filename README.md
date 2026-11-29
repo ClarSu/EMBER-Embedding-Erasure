@@ -130,12 +130,14 @@ crisp:
 search. The pipeline runs a grid search, validates the top configurations, evaluates
 the best one on the held-out test set, and (if enabled) measures relearning.
 
-**Results** are written under:
+**Outputs** go under the config's `output_root` (default `outputs/`; `--output-root`
+overrides it):
 
 ```
-results/<method>[_ef]/<model>/rank<R>/seed<S>/
+outputs/results/<method>[_ef]/<model>/rank<R>/seed<S>/
     train_<mode>/   # grid search + validation
     test_<mode>/    # final-test metrics and relearning
+outputs/checkpoints/<method>[_ef]/<model>/<concept>/   # with checkpoint.enabled
 ```
 
 The `_ef` suffix marks runs that used EMBER as a pre-step (method + EMBER). Metrics
@@ -205,7 +207,7 @@ Tables are built from the `evaluation/evaluation_summary.json` saved with each
 checkpoint:
 
 ```bash
-python -m ember.reporting summary      # one row per checkpoint -> results/summary_table.csv
+python -m ember.reporting summary      # one row per checkpoint -> outputs/reports/summary_table.csv
 python -m ember.reporting test-table   # test scores per model/concept/method
 python -m ember.reporting seed-scores  # per-config scores and mean/std for one seed
 python -m ember.reporting compare      # reproduce runs vs configs/reproduce/selected_hyperparameters.yaml

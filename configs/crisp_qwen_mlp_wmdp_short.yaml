@@ -7,7 +7,6 @@
 # to 200 characters before training. Texts are truncated, not dropped.
 #
 #   MANIFEST=configs/qwen_configs/jobs.manifest.crisp_mlp.tsv \
-#   CHECKPOINT_ROOT=unlearned_checkpoints_crisp_mlp \
 #     sbatch --array=7,8 scripts/slurm/ember_array.slurm
 
 extends: crisp_qwen_mlp.yaml

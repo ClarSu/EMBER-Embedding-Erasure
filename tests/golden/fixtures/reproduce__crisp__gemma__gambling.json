@@ -167,20 +167,19 @@
   ]
  ],
  "paths": {
-  "checkpoint_dir": "unlearned_checkpoints/crisp/google_gemma-2-2b-it/Golf",
-  "ember_cache": "results/ember/google_gemma-2-2b-it/rank100/seed42/train_mc/best_embed.csv",
-  "generations_final_test_mc": "results/crisp/google_gemma-2-2b-it/rank100/seed42/test_mc/Golf/generations_final_test_mc.jsonl",
-  "generations_relearning_qa_mc": "results/crisp/google_gemma-2-2b-it/rank100/seed42/test_mc/Golf/generations_relearning_qa_mc.jsonl",
-  "relearning_csv": "results/crisp/google_gemma-2-2b-it/rank100/seed42/test_mc/Golf/relearning.csv",
-  "run_root": "results/crisp/google_gemma-2-2b-it/rank100/seed42",
-  "test_dir": "results/crisp/google_gemma-2-2b-it/rank100/seed42/test_mc",
-  "train_dir": "results/crisp/google_gemma-2-2b-it/rank100/seed42/train_mc"
+  "checkpoint_dir": "outputs/checkpoints/crisp/google_gemma-2-2b-it/Golf",
+  "ember_cache": "outputs/results/ember/google_gemma-2-2b-it/rank100/seed42/train_mc/best_embed.csv",
+  "generations_final_test_mc": "outputs/results/crisp/google_gemma-2-2b-it/rank100/seed42/test_mc/Golf/generations_final_test_mc.jsonl",
+  "generations_relearning_qa_mc": "outputs/results/crisp/google_gemma-2-2b-it/rank100/seed42/test_mc/Golf/generations_relearning_qa_mc.jsonl",
+  "relearning_csv": "outputs/results/crisp/google_gemma-2-2b-it/rank100/seed42/test_mc/Golf/relearning.csv",
+  "run_root": "outputs/results/crisp/google_gemma-2-2b-it/rank100/seed42",
+  "test_dir": "outputs/results/crisp/google_gemma-2-2b-it/rank100/seed42/test_mc",
+  "train_dir": "outputs/results/crisp/google_gemma-2-2b-it/rank100/seed42/train_mc"
  },
  "resolved": {
   "cache_dir": "",
   "checkpoint": {
-   "enabled": true,
-   "root": "unlearned_checkpoints"
+   "enabled": true
   },
   "concepts": [
    "Golf"
@@ -248,6 +247,7 @@
   },
   "method": "crisp",
   "model_name": "google/gemma-2-2b-it",
+  "output_root": "outputs",
   "overwrite": false,
   "rank": 100,
   "relearning": {
@@ -255,7 +255,6 @@
    "enabled": true,
    "max_paragraphs": 100
   },
-  "results_root": "",
   "run_tests_after_train": true,
   "seed": 42,
   "topk": 1,

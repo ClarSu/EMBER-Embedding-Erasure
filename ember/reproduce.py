@@ -156,7 +156,7 @@ def pinned_raw(method: str, model: str, concept: str, path: Path = TABLE) -> Dic
         method: _method_block(method, hp, copy.deepcopy(dict(base.get(method) or {}))),
         "eval": dict(base.get("eval") or {}),
         "relearning": dict(base.get("relearning") or {}),
-        "checkpoint": {"enabled": True, "root": "unlearned_checkpoints"},
+        "checkpoint": {"enabled": True},
     }
 
 

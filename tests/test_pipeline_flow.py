@@ -126,11 +126,11 @@ class PipelineFlowTest(unittest.TestCase):
         self.tmp = Path(self._td.name)
         cfg = C.config_from_dict({
             "method": "rmu", "model_name": "google/gemma-2-2b-it", "topk": 2,
-            "results_root": str(self.tmp / "results"),
+            "output_root": str(self.tmp / "out"),
             "eval": {"skip_llm_judge": skip_judge, "alpaca": alpaca,
                      "save_generations": save_generations},
             "ember_step": {"enabled": ember_step},
-            "checkpoint": {"enabled": True, "root": str(self.tmp / "ckpt")},
+            "checkpoint": {"enabled": True},
         })
         cfg.concepts = ["Golf"]
         cfg.validate()

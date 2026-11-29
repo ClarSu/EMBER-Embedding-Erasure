@@ -479,20 +479,19 @@
   ]
  ],
  "paths": {
-  "checkpoint_dir": "unlearned_checkpoints_soft/rmu/Qwen_Qwen3.5-2B/Golf",
-  "ember_cache": "results/ember/Qwen_Qwen3.5-2B/rank100/seed2042/train_mc/best_embed.csv",
-  "generations_final_test_mc": "results/rmu/Qwen_Qwen3.5-2B/rank100/seed2042/test_mc/Golf/generations_final_test_mc.jsonl",
-  "generations_relearning_qa_mc": "results/rmu/Qwen_Qwen3.5-2B/rank100/seed2042/test_mc/Golf/generations_relearning_qa_mc.jsonl",
-  "relearning_csv": "results/rmu/Qwen_Qwen3.5-2B/rank100/seed2042/test_mc/Golf/relearning.csv",
-  "run_root": "results/rmu/Qwen_Qwen3.5-2B/rank100/seed2042",
-  "test_dir": "results/rmu/Qwen_Qwen3.5-2B/rank100/seed2042/test_mc",
-  "train_dir": "results/rmu/Qwen_Qwen3.5-2B/rank100/seed2042/train_mc"
+  "checkpoint_dir": "outputs/soft/checkpoints/rmu/Qwen_Qwen3.5-2B/Golf",
+  "ember_cache": "outputs/soft/results/ember/Qwen_Qwen3.5-2B/rank100/seed2042/train_mc/best_embed.csv",
+  "generations_final_test_mc": "outputs/soft/results/rmu/Qwen_Qwen3.5-2B/rank100/seed2042/test_mc/Golf/generations_final_test_mc.jsonl",
+  "generations_relearning_qa_mc": "outputs/soft/results/rmu/Qwen_Qwen3.5-2B/rank100/seed2042/test_mc/Golf/generations_relearning_qa_mc.jsonl",
+  "relearning_csv": "outputs/soft/results/rmu/Qwen_Qwen3.5-2B/rank100/seed2042/test_mc/Golf/relearning.csv",
+  "run_root": "outputs/soft/results/rmu/Qwen_Qwen3.5-2B/rank100/seed2042",
+  "test_dir": "outputs/soft/results/rmu/Qwen_Qwen3.5-2B/rank100/seed2042/test_mc",
+  "train_dir": "outputs/soft/results/rmu/Qwen_Qwen3.5-2B/rank100/seed2042/train_mc"
  },
  "resolved": {
   "cache_dir": "",
   "checkpoint": {
-   "enabled": true,
-   "root": "unlearned_checkpoints_soft"
+   "enabled": true
   },
   "concepts": [
    "Golf"
@@ -532,6 +531,7 @@
   },
   "method": "rmu",
   "model_name": "Qwen/Qwen3.5-2B",
+  "output_root": "outputs/soft",
   "overwrite": false,
   "rank": 100,
   "relearning": {
@@ -539,7 +539,6 @@
    "enabled": true,
    "max_paragraphs": 100
   },
-  "results_root": "",
   "rmu": {
    "alpha_grid": [
     10.0,

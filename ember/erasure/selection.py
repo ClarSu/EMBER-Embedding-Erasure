@@ -61,7 +61,7 @@ def require_filled(df: pd.DataFrame, column: str, what: str = "candidates") -> N
         raise SelectionError(
             f"{what}: {missing}/{len(df)} rows have no {column!r}. This usually "
             "means rows from runs with different evaluation settings (e.g. Alpaca "
-            "on vs off) were mixed in one CSV; use a fresh results_root or "
+            "on vs off) were mixed in one CSV; use a fresh output_root or "
             "--overwrite instead of ranking a subset.")
 
 

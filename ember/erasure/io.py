@@ -3,7 +3,7 @@
 Which columns each CSV holds is decided in :mod:`ember.erasure.schema`.
 
 A run's full paths come from :class:`ember.erasure.paths.RunPaths`. Under
-``<results_base>/<method[_ef]>/<model_safe>/rank<R>/seed<S>/`` it writes::
+``<output_root>/results/<method[_ef]>/<model_safe>/rank<R>/seed<S>/`` it writes::
 
         train_<mode>/
             best_embed.csv              # best EMBER delta per concept
@@ -32,7 +32,6 @@ from ember.utils import _safe_model_name
 from ember.display import short_path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
-RESULTS_DIR = ROOT_DIR / "results"
 DATA_DIR = ROOT_DIR / "data"
 
 
@@ -54,18 +53,10 @@ def method_dir_name(method: str, embed_step_enabled: bool) -> str:
     return f"{name}_ef"
 
 
-def results_base(results_root: Optional[str] = None) -> Path:
-    """Directory that holds ``<method>/<model>/rank<R>/seed<S>``.
-
-    ``None`` or ``""`` keeps the historical ``results/`` tree. A relative
-    ``results_root`` is resolved from the repo root.
-    """
-    if results_root is None or str(results_root).strip() == "":
-        return RESULTS_DIR
-    root = Path(results_root)
-    if not root.is_absolute():
-        root = ROOT_DIR / root
-    return root
+def output_base(output_root: str) -> Path:
+    """``output_root`` as an absolute path (relative paths are resolved from the repo root)."""
+    root = Path(output_root)
+    return root if root.is_absolute() else ROOT_DIR / root
 
 
 def baseline_dir(model_name: str) -> Path:
@@ -112,7 +103,7 @@ def append_csv_row(path: Path, row: Dict[str, Any],
         if header and missing:
             raise ValueError(
                 f"{path} has no columns {missing}; it was written by a run with "
-                "different settings. Use --overwrite or a fresh results_root.")
+                "different settings. Use --overwrite or a fresh output_root.")
         if header:
             df = df.reindex(columns=header)
     df.to_csv(path,
@@ -200,10 +191,9 @@ def load_best_embed_map(best_embed_csv: Path) -> Dict[str, float]:
 
 __all__ = [
     "ROOT_DIR",
-    "RESULTS_DIR",
     "DATA_DIR",
     "method_dir_name",
-    "results_base",
+    "output_base",
     "baseline_dir",
     "read_csv_safe",
     "append_csv_row",

@@ -4,12 +4,12 @@ Commands (each reads ``**/evaluation/evaluation_summary.json`` under
 ``--checkpoints-root``; ``<command> --help`` lists its options):
 
   summary      one row per checkpoint: selected config, train/test scores, relearning
-               (default output results/summary_table.csv)
+               (default output outputs/reports/summary_table.csv)
   test-table   test-set harmonic, specificity and efficacy per model, concept and method
-               (default output results/unlearning_test_table.csv)
+               (default output outputs/reports/unlearning_test_table.csv)
   seed-scores  per-config test scores for one seed, plus mean/std tables
   compare      reproduce runs against the scores in configs/reproduce/selected_hyperparameters.yaml
-               (default output results/reproduce_optimal_compare/)
+               (default output outputs/reports/reproduce_optimal_compare/)
 """
 from __future__ import annotations
 

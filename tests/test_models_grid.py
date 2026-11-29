@@ -10,8 +10,8 @@ class ModelFamilyTest(unittest.TestCase):
         self.assertEqual(model_family("google/gemma-2-2b-it"), "gemma")
         self.assertEqual(model_family("meta-llama/Llama-3.1-8B-Instruct"), "llama")
         self.assertEqual(model_family("Qwen/Qwen3.5-2B"), "qwen")
-        self.assertEqual(model_family("unlearned_checkpoints/crisp/Qwen_Qwen3.5-2B/Golf"), "qwen")
-        self.assertEqual(model_family("unlearned_checkpoints/crisp/google_gemma-2-2b-it/Golf"), "gemma")
+        self.assertEqual(model_family("outputs/checkpoints/crisp/Qwen_Qwen3.5-2B/Golf"), "qwen")
+        self.assertEqual(model_family("outputs/checkpoints/crisp/google_gemma-2-2b-it/Golf"), "gemma")
 
     def test_unknown_model(self):
         with self.assertRaisesRegex(ValueError, "Unsupported model"):

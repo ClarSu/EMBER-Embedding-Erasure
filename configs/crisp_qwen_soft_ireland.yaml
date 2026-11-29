@@ -7,17 +7,16 @@
 #   × one shallow band (4,14,2) × 1 epoch.
 # α=5 is a control against the old floor.
 #
-# Results: results/crisp/Qwen_Qwen3.5-2B/rank100/seed2042/
-# Checkpoints: unlearned_checkpoints_crisp_soft/
+# Results and checkpoints: outputs/crisp_soft/ (results/crisp/Qwen_Qwen3.5-2B/rank100/seed2042/).
 #
 # Usage:
 #   python -m ember.run_erasure --config configs/crisp_qwen_soft_ireland.yaml \
 #       --train-eval mc --concepts "Republic of Ireland" --skip-llm-judge
 #   MANIFEST=configs/qwen_configs/jobs.manifest.crisp_soft.tsv \
-#   CHECKPOINT_ROOT=unlearned_checkpoints_crisp_soft \
 #     sbatch --array=0 scripts/slurm/ember_array.slurm
 
 extends: crisp_qwen.yaml
+output_root: outputs/crisp_soft
 seed: 2042
 topk: 10
 
@@ -28,6 +27,3 @@ crisp:
   layer_ranges:
   - [4, 14, 2]
   num_epochs: 1
-
-checkpoint:
-  root: unlearned_checkpoints_crisp_soft

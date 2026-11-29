@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Write test harmonic, specificity, and efficacy for saved unlearning checkpoints.
 
-Reads ``unlearned_checkpoints/**/evaluation/evaluation_summary.json``. CRISP,
+Reads ``outputs/checkpoints/**/evaluation/evaluation_summary.json``. CRISP,
 SNMF, and RMU scores come from the multiple-choice test (``final_test_mc``).
 PISCES scores come from the open-question test (``final_test_open``).
 
 Example::
 
     python -m ember.reporting test-table
-    python -m ember.reporting test-table --out results/unlearning_test_table.csv
+    python -m ember.reporting test-table --out outputs/reports/unlearning_test_table.csv
 """
 
 from __future__ import annotations
@@ -60,13 +60,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--checkpoints-root",
         type=Path,
-        default=Path("unlearned_checkpoints"),
+        default=Path("outputs/checkpoints"),
         help="Root directory containing saved checkpoints.",
     )
     parser.add_argument(
         "--out",
         type=Path,
-        default=Path("results/unlearning_test_table.csv"),
+        default=Path("outputs/reports/unlearning_test_table.csv"),
         help="Output CSV path.",
     )
     return parser.parse_args()

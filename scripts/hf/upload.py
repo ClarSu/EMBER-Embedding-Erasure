@@ -253,7 +253,7 @@ def upload_checkpoints(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Upload unlearned checkpoints to Hugging Face Hub.")
-    parser.add_argument("--root_dir", type=str, default="unlearned_checkpoints")
+    parser.add_argument("--root_dir", type=str, default="outputs/checkpoints")
     parser.add_argument("--username", type=str, required=True)
     parser.add_argument("--public", action="store_false", dest="private", help="Create/upload repos as public")
     parser.add_argument("--dry_run", action="store_true")

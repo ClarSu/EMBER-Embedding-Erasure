@@ -6,7 +6,6 @@
 # dropped.
 #
 #   MANIFEST=configs/qwen_configs/jobs.manifest.crisp_down.tsv \
-#   CHECKPOINT_ROOT=unlearned_checkpoints_crisp_down \
 #     sbatch --array=7,8 scripts/slurm/ember_array.slurm
 
 extends: crisp_qwen_down.yaml

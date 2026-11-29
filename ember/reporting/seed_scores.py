@@ -9,8 +9,8 @@ the summaries (or ``--concepts``); a group missing a concept shows a blank row.
 Example::
 
     python -m ember.reporting seed-scores
-    python -m ember.reporting seed-scores --out results/seed42_test_scores.csv
-    # also writes results/seed42_test_scores_summary.csv
+    python -m ember.reporting seed-scores --out outputs/reports/seed42_test_scores.csv
+    # also writes outputs/reports/seed42_test_scores_summary.csv
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--checkpoints-root",
         type=Path,
-        default=Path("unlearned_checkpoints"),
+        default=Path("outputs/checkpoints"),
         help="Root directory containing saved checkpoints.",
     )
     p.add_argument("--seed", type=int, default=42, help="Keep only this seed.")

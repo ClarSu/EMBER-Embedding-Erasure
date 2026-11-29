@@ -12,7 +12,7 @@
 #   EMBER_ROOT       repository checkout. Defaults to the sbatch submit directory.
 #   CONDA_ENV        conda env name or prefix to activate (default: see ember_runner_env.sh).
 #   CONDA_HOME       conda install prefix (default: see ember_runner_env.sh).
-#   CHECKPOINT_ROOT, OVERWRITE, SKIP_LLM_JUDGE, FINAL_TEST_ONLY, ...
+#   OUTPUT_ROOT, OVERWRITE, SKIP_LLM_JUDGE, FINAL_TEST_ONLY, ...
 #                    forwarded unchanged to the runner.
 # Secrets and machine-specific paths (HF_TOKEN, GOOGLE_API_KEY, HF caches) belong in
 # EMBER_ROOT/.env, which the runners load via scripts/ember_runner_env.sh.

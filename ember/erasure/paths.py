@@ -1,22 +1,21 @@
 """Every output path of one run, computed once from its config.
 
-Layout::
+Everything goes under the config's ``output_root`` (default ``outputs/``)::
 
-    <results_base>/<method[_ef]>/<model_safe>/rank<R>/seed<S>/     run_root
+    <output_root>/results/<method[_ef]>/<model_safe>/rank<R>/seed<S>/     run_root
         timing.json
         train_<mode>/<concept_safe>/{hps,top_hps,top_hps_valid}.csv
         test_<mode>/final_test_{mc,open}.csv
         test_<mode>/<concept_safe>/relearning.csv
         test_<mode>/<concept_safe>/generations_{final_test,relearning_qa}_mc.jsonl
-    <checkpoint.root>/<method[_ef]>/<model_safe>/<concept_safe>/   checkpoint(concept)
+    <output_root>/checkpoints/<method[_ef]>/<model_safe>/<concept_safe>/  checkpoint(concept)
 
-``results_base`` is ``results/`` unless the config sets ``results_root``.
 ``_ef`` marks a non-EMBER method run with the EMBER embedding step first.
-Relative roots are resolved from the repo root.
+A relative ``output_root`` is resolved from the repo root.
 
 ``ember_cache`` is the EMBER best-delta cache, ``best_embed.csv`` in the EMBER
-train folder under the same ``results_base``. The EMBER pre-step grid writes
-it there.
+train folder under the same ``results/``. The EMBER pre-step grid writes it
+there.
 """
 from __future__ import annotations
 
@@ -26,11 +25,6 @@ from typing import Any
 
 from ember.erasure import io
 from ember.utils import _safe_concept, _safe_model_name
-
-
-def _under_repo(root: str) -> Path:
-    p = Path(root)
-    return p if p.is_absolute() else io.ROOT_DIR / p
 
 
 GENERATION_FILES = {
@@ -55,13 +49,14 @@ class RunPaths:
         method_dir = io.method_dir_name(method, method != "ember" and bool(cfg.ember_step.enabled))
         model_dir = _safe_model_name(cfg.model_name)
         run_tail = Path(model_dir) / f"rank{cfg.rank}" / f"seed{cfg.seed}"
-        base = io.results_base(cfg.results_root or None)
+        out = io.output_base(cfg.output_root)
+        base = out / "results"
         run_root = base / method_dir / run_tail
         return cls(
             run_root=run_root,
             train=run_root / f"train_{mode}",
             test=run_root / f"test_{mode}",
-            checkpoint_base=_under_repo(cfg.checkpoint.root) / method_dir / model_dir,
+            checkpoint_base=out / "checkpoints" / method_dir / model_dir,
             ember_cache=base / "ember" / run_tail / f"train_{mode}" / "best_embed.csv",
         )
 

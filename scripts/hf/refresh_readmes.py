@@ -79,7 +79,7 @@ def refresh_readmes(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Refresh Hugging Face model card READMEs.")
-    parser.add_argument("--root_dir", type=str, default="unlearned_checkpoints")
+    parser.add_argument("--root_dir", type=str, default="outputs/checkpoints")
     parser.add_argument("--username", type=str, required=True)
     parser.add_argument("--dry_run", action="store_true")
     parser.add_argument(

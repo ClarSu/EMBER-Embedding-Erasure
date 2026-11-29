@@ -1,4 +1,4 @@
-# PISCES feature-editing + EMBER embed step on Gemma-2-2b-it (results/pisces_ef/).
+# PISCES feature-editing + EMBER embed step on Gemma-2-2b-it (outputs/results/pisces_ef/).
 #
 # Usage:
 #   python -m ember.run_erasure --config configs/pisces_ember_gemma.yaml \

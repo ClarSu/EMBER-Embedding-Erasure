@@ -5,16 +5,12 @@
 # The layer grid and the SAE loss are the same as configs/crisp_qwen.yaml.
 # An unset lora_targets stays "all", so that config is unchanged.
 #
-# Checkpoints and grid logs go under unlearned_checkpoints_crisp_mlp/.
+# Results and checkpoints go under outputs/crisp_mlp/.
 #   MANIFEST=configs/qwen_configs/jobs.manifest.crisp_mlp.tsv \
-#   CHECKPOINT_ROOT=unlearned_checkpoints_crisp_mlp \
 #     sbatch --array=0-9 scripts/slurm/ember_array.slurm
 
 extends: crisp_qwen.yaml
-results_root: unlearned_checkpoints_crisp_mlp
+output_root: outputs/crisp_mlp
 
 crisp:
   lora_targets: mlp
-
-checkpoint:
-  root: unlearned_checkpoints_crisp_mlp

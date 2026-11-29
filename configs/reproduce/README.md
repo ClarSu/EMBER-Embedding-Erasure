@@ -7,7 +7,7 @@ SNMF) and concept, with the hyperparameters and the scores that cell got.
 A reproduce run is resolved from this table at run time. It is the method's
 base config (`configs/<method>_<model>.yaml`) pinned to the one selected cell,
 with `topk: 1`, `features_source: local`, and a checkpoint saved under
-`unlearned_checkpoints/`. Nothing is generated into `configs/`.
+`outputs/checkpoints/`. Nothing is generated into `configs/`.
 
 ```bash
 # One cell (train_eval defaults to the paper's: open for PISCES, mc otherwise)

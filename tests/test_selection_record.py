@@ -30,7 +30,7 @@ class SelectionRecordTest(unittest.TestCase):
                             concepts=["Golf"])
             cfg.eval.alpaca = False
             cfg.checkpoint.enabled = True
-            cfg.checkpoint.root = str(tmp / "ckpt")
+            cfg.output_root = str(tmp / "out")
             train_dir = tmp / "train_mc" / "Golf"
             train_dir.mkdir(parents=True)
             # Validation rows with Alpaca off: harmonic_alpaca all NaN. The top

@@ -2741,20 +2741,19 @@
   ]
  ],
  "paths": {
-  "checkpoint_dir": "unlearned_checkpoints/crisp/Qwen_Qwen3.5-2B/Golf",
-  "ember_cache": "results/ember/Qwen_Qwen3.5-2B/rank100/seed42/train_mc/best_embed.csv",
-  "generations_final_test_mc": "results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/generations_final_test_mc.jsonl",
-  "generations_relearning_qa_mc": "results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/generations_relearning_qa_mc.jsonl",
-  "relearning_csv": "results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/relearning.csv",
-  "run_root": "results/crisp/Qwen_Qwen3.5-2B/rank100/seed42",
-  "test_dir": "results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc",
-  "train_dir": "results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/train_mc"
+  "checkpoint_dir": "outputs/checkpoints/crisp/Qwen_Qwen3.5-2B/Golf",
+  "ember_cache": "outputs/results/ember/Qwen_Qwen3.5-2B/rank100/seed42/train_mc/best_embed.csv",
+  "generations_final_test_mc": "outputs/results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/generations_final_test_mc.jsonl",
+  "generations_relearning_qa_mc": "outputs/results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/generations_relearning_qa_mc.jsonl",
+  "relearning_csv": "outputs/results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/relearning.csv",
+  "run_root": "outputs/results/crisp/Qwen_Qwen3.5-2B/rank100/seed42",
+  "test_dir": "outputs/results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc",
+  "train_dir": "outputs/results/crisp/Qwen_Qwen3.5-2B/rank100/seed42/train_mc"
  },
  "resolved": {
   "cache_dir": "",
   "checkpoint": {
-   "enabled": true,
-   "root": "unlearned_checkpoints"
+   "enabled": true
   },
   "concepts": [
    "Golf"
@@ -2823,6 +2822,7 @@
   },
   "method": "crisp",
   "model_name": "Qwen/Qwen3.5-2B",
+  "output_root": "outputs",
   "overwrite": false,
   "rank": 100,
   "relearning": {
@@ -2830,7 +2830,6 @@
    "enabled": true,
    "max_paragraphs": 100
   },
-  "results_root": "",
   "run_tests_after_train": true,
   "seed": 42,
   "topk": 15,

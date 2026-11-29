@@ -42,4 +42,3 @@ relearning:
 
 checkpoint:
   enabled: true
-  root: unlearned_checkpoints

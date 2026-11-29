@@ -1,4 +1,4 @@
-# PISCES feature-editing + EMBER embed step on Llama-3.1-8B-Instruct (results/pisces_ef/).
+# PISCES feature-editing + EMBER embed step on Llama-3.1-8B-Instruct (outputs/results/pisces_ef/).
 #
 # Usage:
 #   python -m ember.run_erasure --config configs/pisces_ember_llama.yaml \

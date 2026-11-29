@@ -34,7 +34,7 @@
 #     sbatch --array=0-9 scripts/slurm/ember_array.slurm
 #
 # Optional environment:
-#   CHECKPOINT_ROOT  pass --checkpoint-root (default: the config's checkpoint.root)
+#   OUTPUT_ROOT      pass --output-root (default: the config's output_root)
 #   SKIP_LLM_JUDGE=1 add --skip-llm-judge to every row
 #   OVERWRITE=1      add --overwrite;  FINAL_TEST_ONLY=1  add --final-test-only
 #   DRY_RUN=1        print the command instead of running it
@@ -93,7 +93,7 @@ erasure_cmd() {  # kind target concept train_eval features_source args
         read -r -a extra <<< "${args}"
         cmd+=("${extra[@]}")
     fi
-    [[ -n "${CHECKPOINT_ROOT:-}" ]] && cmd+=(--checkpoint-root "${CHECKPOINT_ROOT}")
+    [[ -n "${OUTPUT_ROOT:-}" ]] && cmd+=(--output-root "${OUTPUT_ROOT}")
     [[ "${SKIP_LLM_JUDGE:-0}" == "1" ]] && cmd+=(--skip-llm-judge)
     [[ "${OVERWRITE:-0}" == "1" ]] && cmd+=(--overwrite)
     [[ "${FINAL_TEST_ONLY:-0}" == "1" ]] && cmd+=(--final-test-only)

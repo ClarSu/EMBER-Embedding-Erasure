@@ -29,7 +29,7 @@ class EmberPreStepTest(unittest.TestCase):
             cfg = load_yaml(ROOT / "configs" / "crisp_ember_gemma.yaml")
             cfg.concepts = ["Golf"]
             cfg.eval.skip_llm_judge = True
-            cfg.results_root = str(Path(tmp) / "results")
+            cfg.output_root = str(Path(tmp) / "out")
             policy = EvalPolicy.from_config(cfg)
             paths = RunPaths.from_config(cfg)
             searched = []

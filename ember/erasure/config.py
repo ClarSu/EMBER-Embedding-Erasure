@@ -129,9 +129,8 @@ class RelearningConfig:
 
 @dataclass
 class CheckpointConfig:
-    """Optional export of the post-unlearning model weights."""
+    """Optional export of the post-unlearning model weights (under ``output_root``)."""
     enabled: bool = False
-    root: str = "unlearned_checkpoints"
 
 
 SHARED_SECTIONS: Dict[str, type] = {
@@ -165,8 +164,9 @@ class RunConfig:
     final_test_only: bool = False
     run_tests_after_train: bool = True
     features_source: str = "hf"  # "hf": download features from the HF dataset; "local": read mf_outputs/ as-is
-    # Empty keeps grid logs under results/. A relative path is resolved from the repo root.
-    results_root: str = ""
+    # Everything a run writes goes under this folder: results/ (grid, validation,
+    # final-test CSVs) and checkpoints/. Relative paths are resolved from the repo root.
+    output_root: str = "outputs"
 
     ember_step: EMBERStepConfig = field(default_factory=EMBERStepConfig)
     feature_selection: FeatureSelectionConfig = field(default_factory=FeatureSelectionConfig)
@@ -373,8 +373,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "ClSu/ember-features dataset, 'local' reads mf_outputs/ as-is.")
     p.add_argument("--skip-llm-judge", action="store_true", default=False,
                    help="Skip Gemini calls for Alpaca and open-QA baselines/eval.")
-    p.add_argument("--checkpoint-root", type=str, default=None,
-                   help="Override checkpoint.root from the YAML config.")
+    p.add_argument("--output-root", type=str, default=None,
+                   help="Override output_root from the YAML config.")
     return p
 
 
@@ -405,8 +405,8 @@ def parse_args(argv: Optional[List[str]] = None) -> RunConfig:
         cfg.features_source = args.features_source
     if args.skip_llm_judge:
         cfg.eval.skip_llm_judge = True
-    if args.checkpoint_root is not None:
-        cfg.checkpoint.root = args.checkpoint_root
+    if args.output_root is not None:
+        cfg.output_root = args.output_root
     cfg.validate()
     return cfg
 

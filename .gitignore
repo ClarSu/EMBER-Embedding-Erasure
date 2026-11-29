@@ -13,8 +13,6 @@ build/
 
 # Model / feature outputs (large, user-generated)
 mf_outputs*/
-unlearned_checkpoints*/
-results/
 *.log
 
 # CRISP SAE caches (downloaded automatically on first run)
