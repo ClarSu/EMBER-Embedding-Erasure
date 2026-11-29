@@ -9,8 +9,5 @@ ember_step:
   enabled: true
   deltas: [0.5, 1.0, 2.0, 5.0, 10.0, 50.0, 100.0, 200.0]
 
-crisp:
-  lora_batch_size: 8
-
 checkpoint:
   enabled: false

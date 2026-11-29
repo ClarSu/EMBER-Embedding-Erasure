@@ -128,8 +128,6 @@ def _method_block(method: str, hp: Dict[str, Any], block: Dict[str, Any]) -> Dic
             block["num_epochs"] = int(hp["num_epochs"])
         if "lora_rank" in hp:
             block["lora_rank"] = int(hp["lora_rank"])
-        if "lora_batch_size" in hp:
-            block["lora_batch_size"] = int(hp["lora_batch_size"])
     elif method == "snmf":
         block["w_mode"] = str(hp.get("w_mode", block.get("w_mode", "both")))
         block["feature_source"] = str(hp.get("feature_source", block.get("feature_source", "all")))

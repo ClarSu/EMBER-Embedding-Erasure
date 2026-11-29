@@ -70,7 +70,7 @@ What has been ruled out:
 - The unedited Llama model gives no unparseable answers on these concepts.
 - All four runs date from 2026-07-22/23, before the transformers 5 upgrade.
 
-Commit `fd83d09` (LoRA batch size 8 → 4) is one possible cause for the CRISP results.
+The CRISP runs used LoRA batch size 4, while Clara's reference used 8 (her `crisp_llama.yaml`). The archived logs show the batch sizes: Golf, Ancient Rome and Uranium (2026-06-24) ran at 8; Baseball, Cannabis, Culture of Greece and Gambling (2026-07-22/23), Republic of Ireland and wmdp-cyber ran at 4. The value was lowered on 2026-07-09 after CRISP Llama wmdp-bio ran out of memory at 8 on an 80 GB H100. Both regressed CRISP results are batch-4 runs, so the batch size is the main suspect. The code now uses 8 again for every non-WMDP CRISP Llama run (4 only for WMDP).
 
 **Which results.** The four above. Other Llama results may be affected too.
 

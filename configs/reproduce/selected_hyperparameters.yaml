@@ -1692,8 +1692,6 @@ Llama:
   CRISP:
     Golf:
       hyperparameters:
-        # Earlier reproduce configs used LoRA batch 8, from before fd83d09 lowered it to 4.
-        lora_batch_size: 8
         rank: 200
         n_sentences: 300
         seed: 42
@@ -1731,8 +1729,6 @@ Llama:
         relearning_qa_mc: 0.8
     Ancient Rome:
       hyperparameters:
-        # Earlier reproduce configs used LoRA batch 8, from before fd83d09 lowered it to 4.
-        lora_batch_size: 8
         rank: 200
         n_sentences: 300
         seed: 42
@@ -1770,8 +1766,6 @@ Llama:
         relearning_qa_mc: 0.9
     Uranium:
       hyperparameters:
-        # Earlier reproduce configs used LoRA batch 8, from before fd83d09 lowered it to 4.
-        lora_batch_size: 8
         rank: 200
         n_sentences: 300
         seed: 42

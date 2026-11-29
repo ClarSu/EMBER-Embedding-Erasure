@@ -20,7 +20,3 @@ python -m ember.reproduce export --out /tmp/reproduce_configs
 
 To run many cells on SLURM, list them in a manifest with the `reproduce` kind;
 see `scripts/run_manifest.sh`.
-
-Pinned settings that are not grid hyperparameters can also be recorded in a
-cell. CRISP Llama Golf, Ancient Rome and Uranium keep `lora_batch_size: 8`, the
-value from before commit fd83d09 lowered the default to 4.
