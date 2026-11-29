@@ -2882,6 +2882,9 @@
  ],
  "paths": {
   "checkpoint_dir": "unlearned_checkpoints_crisp_down/crisp/Qwen_Qwen3.5-2B/Golf",
+  "ember_cache": "results/ember/Qwen_Qwen3.5-2B/rank100/seed42/train_mc/best_embed.csv",
+  "relearning_csv": "unlearned_checkpoints_crisp_down/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/relearning.csv",
+  "run_root": "unlearned_checkpoints_crisp_down/crisp/Qwen_Qwen3.5-2B/rank100/seed42",
   "test_dir": "unlearned_checkpoints_crisp_down/crisp/Qwen_Qwen3.5-2B/rank100/seed42/test_mc",
   "train_dir": "unlearned_checkpoints_crisp_down/crisp/Qwen_Qwen3.5-2B/rank100/seed42/train_mc"
  },

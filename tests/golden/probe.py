@@ -6,7 +6,8 @@ only CPU work (no model is loaded):
   resolved    the fully resolved RunConfig (after load_yaml + validate)
   cells       the grid cells the method enumerates, in order
   keys        the resume key of each cell (as the pipeline builds it)
-  paths       train / test / checkpoint folders for a reference concept
+  paths       run root, train / test / checkpoint folders, relearning CSV and
+              EMBER best-delta cache for a reference concept
   columns     CSV column sets of the grid, validation and final-test stages
   data        SHA-256 of the exact forget / retain text (RMU, CRISP) for a few
               concepts, plus counts
@@ -100,7 +101,8 @@ def observe(config_path: str) -> Dict[str, Any]:
     # RunConfig.validate() only checks that a Gemini key is *set* for open-QA
     # configs; nothing here calls Gemini.
     os.environ.setdefault("GOOGLE_API_KEY", "golden-fixture-placeholder")
-    from ember.erasure import checkpoints, io
+    from ember.erasure import io
+    from ember.erasure.paths import RunPaths
     from ember.erasure.config import load_yaml
     import ember.erasure.methods  # noqa: F401  (registers methods)
     from ember.erasure.methods.base import get
@@ -121,14 +123,14 @@ def observe(config_path: str) -> Dict[str, Any]:
             hp["delta_embed"] = 0.0  # as the pipeline does with the EMBER step off
         keys.append(list(_hp_key(hp, key_cols)))
 
-    embed_suffix = method.name != "ember" and bool(cfg.ember_step.enabled)
-    args = (method.name, cfg.model_name, cfg.rank, cfg.seed, cfg.train_eval)
+    run_paths = RunPaths.from_config(cfg)
     paths = {
-        "train_dir": _rel(io.train_dir(*args, embed_step_enabled=embed_suffix,
-                                       results_root=cfg.results_root or None)),
-        "test_dir": _rel(io.test_dir(*args, embed_step_enabled=embed_suffix,
-                                     results_root=cfg.results_root or None)),
-        "checkpoint_dir": _rel(checkpoints.checkpoint_dir(cfg, REFERENCE_CONCEPT)),
+        "run_root": _rel(run_paths.run_root),
+        "train_dir": _rel(run_paths.train),
+        "test_dir": _rel(run_paths.test),
+        "relearning_csv": _rel(run_paths.relearning_csv(REFERENCE_CONCEPT)),
+        "checkpoint_dir": _rel(run_paths.checkpoint(REFERENCE_CONCEPT)),
+        "ember_cache": _rel(run_paths.ember_cache),
     }
     columns = {
         "grid": io.full_columns_for(method.name, cfg.train_eval, is_test=False),

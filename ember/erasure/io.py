@@ -1,10 +1,8 @@
-"""Output paths, CSV helpers, and the unified column schema.
+"""Output path pieces, CSV helpers, and the unified column schema.
 
-The directory layout for every method is::
+A run's full paths come from :class:`ember.erasure.paths.RunPaths`. Under
+``<results_base>/<method[_ef]>/<model_safe>/rank<R>/seed<S>/`` it writes::
 
-    <results_base>/<method[_ef]>/<model_safe>/rank<R>/seed<S>/
-
-``results_base`` is ``results/`` unless a config sets ``results_root``.
         train_<mode>/
             best_embed.csv              # best EMBER delta per concept
             <concept_safe>/
@@ -27,7 +25,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import pandas as pd
 
 from ember.erasure import selection
-from ember.utils import _safe_concept, _safe_model_name
+from ember.utils import _safe_model_name
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 RESULTS_DIR = ROOT_DIR / "results"
@@ -64,36 +62,6 @@ def results_base(results_root: Optional[str] = None) -> Path:
     if not root.is_absolute():
         root = ROOT_DIR / root
     return root
-
-
-def run_root(method: str, model_name: str, rank: int, seed: int,
-             embed_step_enabled: bool = False,
-             results_root: Optional[str] = None) -> Path:
-    """``<results_base>/<method[_ef]>/<model_safe>/rank<R>/seed<S>``."""
-    return (results_base(results_root) / method_dir_name(method, embed_step_enabled)
-            / _safe_model_name(model_name)
-            / f"rank{rank}"
-            / f"seed{seed}")
-
-
-def train_dir(method: str, model_name: str, rank: int, seed: int,
-              train_eval: str, embed_step_enabled: bool = False,
-              results_root: Optional[str] = None) -> Path:
-    """Directory holding train-time grid/validate outputs."""
-    return run_root(method, model_name, rank, seed, embed_step_enabled,
-                    results_root) / f"train_{train_eval}"
-
-
-def test_dir(method: str, model_name: str, rank: int, seed: int,
-             train_eval: str, embed_step_enabled: bool = False,
-             results_root: Optional[str] = None) -> Path:
-    """Directory holding final-test outputs."""
-    return run_root(method, model_name, rank, seed, embed_step_enabled,
-                    results_root) / f"test_{train_eval}"
-
-
-def concept_dir(parent: Path, concept: str) -> Path:
-    return parent / _safe_concept(concept)
 
 
 def baseline_dir(model_name: str) -> Path:
@@ -357,8 +325,7 @@ def validate_columns_for(method: str, train_eval_mode: str) -> List[str]:
 
 __all__ = [
     "ROOT_DIR", "RESULTS_DIR", "DATA_DIR",
-    "method_dir_name", "run_root", "train_dir", "test_dir",
-    "concept_dir", "baseline_dir",
+    "method_dir_name", "results_base", "baseline_dir",
     "read_csv_safe", "append_csv_row", "save_json_atomic",
     "load_done_set",
     "topk_per_concept", "write_topk", "pick_best_embed_delta", "load_best_embed_map",

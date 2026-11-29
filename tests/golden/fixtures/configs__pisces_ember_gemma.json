@@ -1548,6 +1548,9 @@
  ],
  "paths": {
   "checkpoint_dir": "unlearned_checkpoints/pisces_ef/google_gemma-2-2b-it/Golf",
+  "ember_cache": "results/ember/google_gemma-2-2b-it/rank100/seed42/train_mc/best_embed.csv",
+  "relearning_csv": "results/pisces_ef/google_gemma-2-2b-it/rank100/seed42/test_mc/Golf/relearning.csv",
+  "run_root": "results/pisces_ef/google_gemma-2-2b-it/rank100/seed42",
   "test_dir": "results/pisces_ef/google_gemma-2-2b-it/rank100/seed42/test_mc",
   "train_dir": "results/pisces_ef/google_gemma-2-2b-it/rank100/seed42/train_mc"
  },

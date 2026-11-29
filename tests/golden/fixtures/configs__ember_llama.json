@@ -151,6 +151,9 @@
  ],
  "paths": {
   "checkpoint_dir": "unlearned_checkpoints/ember/meta-llama_Llama-3.1-8B-Instruct/Golf",
+  "ember_cache": "results/ember/meta-llama_Llama-3.1-8B-Instruct/rank200/seed42/train_mc/best_embed.csv",
+  "relearning_csv": "results/ember/meta-llama_Llama-3.1-8B-Instruct/rank200/seed42/test_mc/Golf/relearning.csv",
+  "run_root": "results/ember/meta-llama_Llama-3.1-8B-Instruct/rank200/seed42",
   "test_dir": "results/ember/meta-llama_Llama-3.1-8B-Instruct/rank200/seed42/test_mc",
   "train_dir": "results/ember/meta-llama_Llama-3.1-8B-Instruct/rank200/seed42/train_mc"
  },

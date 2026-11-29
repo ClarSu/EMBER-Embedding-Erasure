@@ -9,7 +9,6 @@ from typing import Any, Dict, List, Optional
 
 from ember.erasure import io, log
 from ember.erasure.config import RunConfig
-from ember.utils import _safe_concept, _safe_model_name
 
 
 def _json_ready(value: Any) -> Any:
@@ -30,16 +29,6 @@ def _write_json(path: Path, payload: Any) -> None:
     )
 
 
-def checkpoint_dir(cfg: RunConfig, concept: str) -> Path:
-    """``<root>/<method>/<model>/<concept>/`` under the repo unless ``root`` is absolute."""
-    use_embed_suffix = (cfg.method != "ember") and bool(cfg.ember_step.enabled)
-    method = io.method_dir_name(cfg.method, use_embed_suffix)
-    root = Path(cfg.checkpoint.root)
-    if not root.is_absolute():
-        root = io.ROOT_DIR / root
-    return root / method / _safe_model_name(cfg.model_name) / _safe_concept(concept)
-
-
 def _checkpoint_populated(path: Path) -> bool:
     if not path.is_dir():
         return False
@@ -51,14 +40,14 @@ def save_unlearned_checkpoint(
         tokenizer: Any,
         cfg: RunConfig,
         concept: str,
+        out_dir: Path,
         *,
         hyperparameters: Optional[Dict[str, Any]] = None,
 ) -> Optional[Path]:
-    """Persist the post-unlearning model (and tokenizer) for ``concept``."""
+    """Persist the post-unlearning model (and tokenizer) to ``out_dir``."""
     if not cfg.checkpoint.enabled:
         return None
 
-    out_dir = checkpoint_dir(cfg, concept)
     if _checkpoint_populated(out_dir) and not cfg.overwrite:
         log.info("checkpoint already exists at %s; skip save", out_dir)
         return out_dir
@@ -335,6 +324,7 @@ def _write_score_comparison_csv(
 def save_checkpoint_evaluation_data(
         cfg: RunConfig,
         concept: str,
+        out_dir: Path,
         *,
         train_concept_dir: Path,
         final_mc_csv: Path,
@@ -343,11 +333,10 @@ def save_checkpoint_evaluation_data(
         relearning_csv: Optional[Path] = None,
         selection: Optional[Dict[str, Any]] = None,
 ) -> Optional[Path]:
-    """Save compact train/test/baseline summary under the checkpoint directory."""
+    """Save compact train/test/baseline summary under the checkpoint directory ``out_dir``."""
     if not cfg.checkpoint.enabled:
         return None
 
-    out_dir = checkpoint_dir(cfg, concept)
     if not out_dir.exists():
         return None
 
@@ -433,7 +422,6 @@ def save_checkpoint_evaluation_data(
 
 
 __all__ = [
-    "checkpoint_dir",
     "save_unlearned_checkpoint",
     "save_checkpoint_evaluation_data",
 ]

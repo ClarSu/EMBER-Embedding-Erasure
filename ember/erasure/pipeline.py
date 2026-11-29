@@ -28,6 +28,7 @@ from ember.erasure import log
 from ember.erasure import model_loader
 from ember.erasure import relearning as relearn_mod
 from ember.erasure.config import RunConfig
+from ember.erasure.paths import RunPaths
 from ember.erasure.methods import base as methods_base
 from ember.timing import Timer
 
@@ -97,31 +98,27 @@ def run(cfg: RunConfig) -> None:
     if cfg.eval.skip_llm_judge:
         log.info("skip_llm_judge=true: skipping Gemini for Alpaca/open-QA baselines and eval")
 
+    paths = RunPaths.from_config(cfg)
     baselines = _compute_all_baselines(cfg, hf_model, tokenizer, alpaca_bs)
-    best_embed_map = _resolve_ember_step(cfg, hf_model, tokenizer, baselines, alpaca_bs)
+    best_embed_map = _resolve_ember_step(cfg, paths, hf_model, tokenizer, baselines, alpaca_bs)
 
     if not cfg.final_test_only:
         with log.stage("grid"):
-            _run_method_grid(method, cfg, hf_model, tokenizer,
+            _run_method_grid(method, cfg, paths, hf_model, tokenizer,
                              baselines, best_embed_map, alpaca_bs)
 
         with log.stage("validate"):
-            _run_validate_topk(method, cfg, hf_model, tokenizer,
+            _run_validate_topk(method, cfg, paths, hf_model, tokenizer,
                                baselines, best_embed_map, alpaca_bs)
     else:
         log.info("final_test_only=true: skipping grid and validate stages")
 
     if cfg.run_tests_after_train:
         with log.stage("final_test"):
-            _run_final_test(method, cfg, hf_model, tokenizer,
+            _run_final_test(method, cfg, paths, hf_model, tokenizer,
                             baselines, best_embed_map, alpaca_bs)
 
-    use_embed_suffix = (method.name != "ember") and bool(cfg.ember_step.enabled)
-    _write_timing_json(
-        io.run_root(method.name, cfg.model_name, cfg.rank, cfg.seed,
-                    embed_step_enabled=use_embed_suffix,
-                    results_root=cfg.results_root or None),
-        cfg, method.name)
+    _write_timing_json(paths.run_root, cfg, method.name)
     log.info("pipeline complete")
 
 
@@ -204,13 +201,7 @@ def _compute_all_baselines(cfg: RunConfig, hf_model: Any, tokenizer: Any,
 # Step 1: EMBER embedding-edit delta resolution                               #
 # ========================================================================== #
 
-def _ember_cache_path(cfg: RunConfig) -> Path:
-    """Path to best-embed CSV: results/ember/.../train_<mode>/best_embed.csv."""
-    return io.train_dir("ember", cfg.model_name, cfg.rank,
-                        cfg.seed, cfg.train_eval) / "best_embed.csv"
-
-
-def _resolve_ember_step(cfg: RunConfig, hf_model: Any, tokenizer: Any,
+def _resolve_ember_step(cfg: RunConfig, paths: RunPaths, hf_model: Any, tokenizer: Any,
                         baselines: Dict[str, Dict[str, Any]],
                         alpaca_bs: int) -> Dict[str, float]:
     """Return {concept: best_delta_embed} for the configured concepts.
@@ -227,7 +218,7 @@ def _resolve_ember_step(cfg: RunConfig, hf_model: Any, tokenizer: Any,
         log.info("ember_step disabled; skipping step 1")
         return {c: 0.0 for c in cfg.concepts}
 
-    cache_path = _ember_cache_path(cfg)
+    cache_path = paths.ember_cache
     cached = io.load_best_embed_map(cache_path)
     missing = [c for c in cfg.concepts if c not in cached]
     if not missing:
@@ -239,7 +230,8 @@ def _resolve_ember_step(cfg: RunConfig, hf_model: Any, tokenizer: Any,
         ember_method = methods_base.get("ember")
         sub_cfg = _override_concepts(cfg, missing)
         _run_method_grid(
-            ember_method, sub_cfg, hf_model, tokenizer, baselines,
+            ember_method, sub_cfg, RunPaths.from_config(cfg, method="ember"),
+            hf_model, tokenizer, baselines,
             best_embed_map={c: 0.0 for c in missing},
             alpaca_bs=alpaca_bs,
         )
@@ -262,24 +254,20 @@ def _override_concepts(cfg: RunConfig, concepts: List[str]) -> RunConfig:
 # Step 2: method grid                                                         #
 # ========================================================================== #
 
-def _run_method_grid(method: methods_base.Method, cfg: RunConfig,
+def _run_method_grid(method: methods_base.Method, cfg: RunConfig, paths: RunPaths,
                      hf_model: Any, tokenizer: Any,
                      baselines: Dict[str, Dict[str, Any]],
                      best_embed_map: Dict[str, float],
                      alpaca_bs: int) -> None:
     train_mode = f"train_{cfg.train_eval}"
-    use_embed_suffix = (method.name != "ember") and bool(cfg.ember_step.enabled)
-    out_dir = io.train_dir(method.name, cfg.model_name, cfg.rank,
-                           cfg.seed, cfg.train_eval,
-                           embed_step_enabled=use_embed_suffix,
-                           results_root=cfg.results_root or None)
+    out_dir = paths.train
 
     method_is_ember = method.name == "ember"
     snap = None if method.requires_full_reload else method.snapshot(hf_model)
 
     for concept in cfg.concepts:
         with log.concept(concept):
-            cdir = io.concept_dir(out_dir, concept)
+            cdir = paths.train_concept(concept)
             hp_csv = cdir / "hps.csv"
             log.info("method grid -> %s", hp_csv)
 
@@ -346,7 +334,7 @@ def _run_method_grid(method: methods_base.Method, cfg: RunConfig,
 # Step 3: validate top-K                                                      #
 # ========================================================================== #
 
-def _run_validate_topk(method: methods_base.Method, cfg: RunConfig,
+def _run_validate_topk(method: methods_base.Method, cfg: RunConfig, paths: RunPaths,
                        hf_model: Any, tokenizer: Any,
                        baselines: Dict[str, Dict[str, Any]],
                        best_embed_map: Dict[str, float],
@@ -356,17 +344,11 @@ def _run_validate_topk(method: methods_base.Method, cfg: RunConfig,
         return
 
     train_mode = f"train_{cfg.train_eval}"
-    use_embed_suffix = (method.name != "ember") and bool(cfg.ember_step.enabled)
-    out_dir = io.train_dir(method.name, cfg.model_name, cfg.rank,
-                           cfg.seed, cfg.train_eval,
-                           embed_step_enabled=use_embed_suffix,
-                           results_root=cfg.results_root or None)
-
     snap = None if method.requires_full_reload else method.snapshot(hf_model)
 
     for concept in cfg.concepts:
         with log.concept(concept):
-            cdir = io.concept_dir(out_dir, concept)
+            cdir = paths.train_concept(concept)
             top_csv = cdir / "top_hps.csv"
             valid_csv = cdir / "top_hps_valid.csv"
             if not top_csv.exists():
@@ -555,24 +537,14 @@ def _drop_concept_rows(csv_path: Path, concept: str) -> None:
     df[df["concept"].astype(str) != str(concept)].to_csv(csv_path, index=False)
 
 
-def _run_final_test(method: methods_base.Method, cfg: RunConfig,
+def _run_final_test(method: methods_base.Method, cfg: RunConfig, paths: RunPaths,
                     hf_model: Any, tokenizer: Any,
                     baselines: Dict[str, Dict[str, Any]],
                     best_embed_map: Dict[str, float],
                     alpaca_bs: int) -> None:
-    use_embed_suffix = (method.name != "ember") and bool(cfg.ember_step.enabled)
-    train_out_dir = io.train_dir(method.name, cfg.model_name, cfg.rank,
-                                 cfg.seed, cfg.train_eval,
-                                 embed_step_enabled=use_embed_suffix,
-                                 results_root=cfg.results_root or None)
-    test_out_dir = io.test_dir(method.name, cfg.model_name, cfg.rank,
-                               cfg.seed, cfg.train_eval,
-                               embed_step_enabled=use_embed_suffix,
-                               results_root=cfg.results_root or None)
-    test_out_dir.mkdir(parents=True, exist_ok=True)
-
-    final_mc = test_out_dir / "final_test_mc.csv"
-    final_open = test_out_dir / "final_test_open.csv"
+    paths.test.mkdir(parents=True, exist_ok=True)
+    final_mc = paths.final_mc
+    final_open = paths.final_open
 
     snap = None if method.requires_full_reload else method.snapshot(hf_model)
 
@@ -589,7 +561,7 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig,
                 log.info("final test already complete; skip")
                 continue
 
-            cdir_train = io.concept_dir(train_out_dir, concept)
+            cdir_train = paths.train_concept(concept)
             best_hp, selection_record = _pick_best_hp_for_test(
                 method, cfg, cdir_train / "hps.csv", cdir_train / "top_hps_valid.csv"
             )
@@ -610,7 +582,8 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig,
             skip_eval = method.skip_eval_for_hp(apply_hp)
             ft_secs = _ta["elapsed"]
             checkpoints.save_unlearned_checkpoint(
-                eval_model, tokenizer, cfg, concept, hyperparameters=apply_hp,
+                eval_model, tokenizer, cfg, concept, paths.checkpoint(concept),
+                hyperparameters=apply_hp,
             )
 
             if state == "fresh":
@@ -662,18 +635,19 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig,
                         hf_model=hf_model, tokenizer=tokenizer,
                         baselines=baselines, alpaca_bs=alpaca_bs,
                         final_mc=final_mc, final_open=final_open,
-                        test_out_dir=test_out_dir,
+                        relearn_csv=paths.relearning_csv(concept),
                     )
                 _t_add(concept, "relearning", _tr["elapsed"])
 
             checkpoints.save_checkpoint_evaluation_data(
                 cfg,
                 concept,
+                paths.checkpoint(concept),
                 train_concept_dir=cdir_train,
                 final_mc_csv=final_mc,
                 final_open_csv=final_open,
                 selected_hyperparameters=apply_hp,
-                relearning_csv=io.concept_dir(test_out_dir, concept) / "relearning.csv",
+                relearning_csv=paths.relearning_csv(concept),
                 selection=selection_record,
             )
 
@@ -698,7 +672,7 @@ def _run_relearning_and_update(
         alpaca_bs: int,
         final_mc: Path,
         final_open: Path,
-        test_out_dir: Path,
+        relearn_csv: Path,
 ) -> None:
     paragraphs_map = relearn_mod.load_relearn_paragraphs(
         Path(cfg.relearning.csv_path).expanduser()
@@ -722,7 +696,6 @@ def _run_relearning_and_update(
         )
         return metrics
 
-    relearn_csv = io.concept_dir(test_out_dir, concept) / "relearning.csv"
     relearn_mod.run_relearning(
         model_to_relearn, tokenizer,
         paragraphs=paras,

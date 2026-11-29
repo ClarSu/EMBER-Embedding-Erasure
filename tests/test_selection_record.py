@@ -20,6 +20,7 @@ class SelectionRecordTest(unittest.TestCase):
         from ember.erasure import checkpoints, pipeline
         from ember.erasure.config import RunConfig
         from ember.erasure.methods.base import get
+        from ember.erasure.paths import RunPaths
         import ember.erasure.methods  # noqa: F401  (registers methods)
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -51,10 +52,10 @@ class SelectionRecordTest(unittest.TestCase):
                 "max_invalid_rate": 0.2, "n_candidates": 3,
                 "n_excluded_invalid": 2, "none_passed_invalid_limit": False})
 
-            ckpt = checkpoints.checkpoint_dir(cfg, "Golf")
+            ckpt = RunPaths.from_config(cfg).checkpoint("Golf")
             ckpt.mkdir(parents=True)
             checkpoints.save_checkpoint_evaluation_data(
-                cfg, "Golf", train_concept_dir=train_dir,
+                cfg, "Golf", ckpt, train_concept_dir=train_dir,
                 final_mc_csv=tmp / "final_test_mc.csv",
                 final_open_csv=tmp / "final_test_open.csv",
                 selected_hyperparameters={"lr": 3e-4, "alpha": 300.0},
