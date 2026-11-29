@@ -8,7 +8,7 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from ember.erasure import log
-from ember.erasure.hf_layers import is_qwen
+from ember.models import get_spec
 
 
 def _resolve_device_map() -> str:
@@ -50,7 +50,8 @@ def load_hf_model(
     tokenizer = AutoTokenizer.from_pretrained(model_name, cache_dir=cache_dir_arg)
     tokenizer.pad_token = tokenizer.eos_token
 
-    if is_qwen(model_name):
+    spec = get_spec(model_name)
+    if spec.is_qwen35:
         # Published Qwen3.5 checkpoints are multimodal. Load text-only weights.
         from transformers import AutoConfig, Qwen3_5ForCausalLM
 
@@ -75,7 +76,7 @@ def load_hf_model(
             cache_dir=cache_dir_arg,
         )
 
-    if "gemma-2" in model_name.lower():
+    if spec.unties_lm_head:
         with torch.no_grad():
             model.lm_head.weight = torch.nn.Parameter(
                 model.lm_head.weight.detach().clone()

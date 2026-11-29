@@ -29,6 +29,7 @@ import torch
 from ember.erasure import embed_edit, io, log, mlp_edit
 from ember.erasure.config import RunConfig
 from ember.erasure.methods.base import Method, register
+from ember.models import model_family
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 sys.path.append(str(ROOT_DIR))
@@ -39,11 +40,9 @@ def _features_file(model_name: str, override: Optional[str]) -> Path:
     """Pick the PISCES feature-defs JSON for ``model_name``."""
     if override:
         return Path(override)
-    name = model_name.lower()
-    if "gemma" in name:
-        return ROOT_DIR / "data" / "pisces_concept_features_gemma.json"
-    if "llama" in name:
-        return ROOT_DIR / "data" / "pisces_concept_features_llama.json"
+    family = model_family(model_name, strict=False)
+    if family in ("gemma", "llama"):
+        return ROOT_DIR / "data" / f"pisces_concept_features_{family}.json"
     raise ValueError(
         f"PISCES: no default features file for {model_name!r}; "
         f"set pisces.features_json in the config."
@@ -224,7 +223,7 @@ class PISCESMethod(Method):
 
         # Step 2: PISCES block edit on the TL model, then sync W_out -> HF.
         # PISCES paper: linscale=True for Gemma, False for Llama.
-        linscale = "gemma" in common.model_name.lower()
+        linscale = model_family(common.model_name) == "gemma"
         pisces_concept = _build_pisces_concept(
             concept_name=concept,
             feature_specs=self._features[concept],

@@ -26,9 +26,10 @@ from dataclasses import dataclass, field
 
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from ember.erasure import embed_edit, features, io, log, mlp_edit
+from ember.erasure import embed_edit, features, grid, io, log, mlp_edit
 from ember.erasure.config import RunConfig
 from ember.erasure.methods.base import Method, register
+from ember.models import model_family
 
 # Per-model layer ranges (lo, hi) used by the SNMF grid.
 GEMMA_LAYER_RANGES_IN: List[Tuple[int, int]]  = [(0, 25), (0, 8), (0, 12)]
@@ -44,73 +45,33 @@ QWEN_LAYER_RANGES_OUT: List[Tuple[int, int]] = [(0, 7), (8, 16), (12, 23)]
 QWEN_LAYER_RANGES_OUT_EXTRA: List[Tuple[int, int]] = [(0, 12), (0, 23)]
 
 
-def _layer_ranges(model_name: str) -> Tuple[List[Tuple[int, int]], List[Tuple[int, int]]]:
-    name = model_name.lower()
-    if "qwen" in name:
-        return QWEN_LAYER_RANGES_IN, QWEN_LAYER_RANGES_OUT
-    if "llama" in name:
-        return LLAMA_LAYER_RANGES_IN, LLAMA_LAYER_RANGES_OUT
-    return GEMMA_LAYER_RANGES_IN, GEMMA_LAYER_RANGES_OUT
-
-
-def _allowed_layer_ranges(model_name: str, side: str) -> List[Tuple[int, int]]:
-    """Ranges a config may set. Defaults plus Qwen out-spans that must be requested."""
-    default_in, default_out = _layer_ranges(model_name)
-    if side == "in":
-        return list(default_in)
-    allowed = list(default_out)
-    if "qwen" in model_name.lower():
-        for span in QWEN_LAYER_RANGES_OUT_EXTRA:
-            if span not in allowed:
-                allowed.append(span)
-    return allowed
-
-
-def validate_layer_ranges_side(
-    ranges: List[Tuple[int, int]] | List[List[int]],
-    model_name: str,
-    *,
-    side: str,
-) -> List[Tuple[int, int]]:
-    """Ensure each ``(layer_lo, layer_hi)`` is a valid SNMF grid range."""
-    if side not in ("in", "out"):
-        raise ValueError(f"side must be 'in' or 'out', got {side!r}")
-    allowed = set(_allowed_layer_ranges(model_name, side))
-    normalized = [tuple(int(x) for x in r) for r in ranges]
-    invalid = [r for r in normalized if r not in allowed]
-    if invalid:
-        raise ValueError(
-            f"Invalid SNMF layer_ranges_{side} {invalid} for {model_name!r}; "
-            f"allowed: {sorted(allowed)}"
-        )
-    return normalized
-
-
-def validate_snmf_layer_ranges(
-    ranges_in: Optional[List[List[int]]],
-    ranges_out: Optional[List[List[int]]],
-    model_name: str,
-) -> None:
-    """Validate optional SNMF in/out layer-range overrides."""
-    if ranges_in is not None:
-        validate_layer_ranges_side(ranges_in, model_name, side="in")
-    if ranges_out is not None:
-        validate_layer_ranges_side(ranges_out, model_name, side="out")
+LAYER_RANGES_IN = {
+    "gemma": GEMMA_LAYER_RANGES_IN,
+    "llama": LLAMA_LAYER_RANGES_IN,
+    "qwen": QWEN_LAYER_RANGES_IN,
+}
+LAYER_RANGES_OUT = {
+    "gemma": GEMMA_LAYER_RANGES_OUT,
+    "llama": LLAMA_LAYER_RANGES_OUT,
+    "qwen": QWEN_LAYER_RANGES_OUT,
+}
+# Spans a config may pin although they are not in the default grid.
+LAYER_RANGES_OUT_EXTRA = {"qwen": QWEN_LAYER_RANGES_OUT_EXTRA}
 
 
 def resolve_snmf_layer_ranges(
     cfg: Any, model_name: str,
 ) -> Tuple[List[Tuple[int, int]], List[Tuple[int, int]]]:
-    """Return configured SNMF layer ranges, or model defaults when unset."""
-    default_in, default_out = _layer_ranges(model_name)
-    ranges_in = (
-        validate_layer_ranges_side(cfg.layer_ranges_in, model_name, side="in")
-        if cfg.layer_ranges_in is not None else default_in
-    )
-    ranges_out = (
-        validate_layer_ranges_side(cfg.layer_ranges_out, model_name, side="out")
-        if cfg.layer_ranges_out is not None else default_out
-    )
+    """Configured SNMF in/out layer ranges, or the model's presets when unset."""
+    family = model_family(model_name)
+    default_out = LAYER_RANGES_OUT[family]
+    allowed_out = default_out + [s for s in LAYER_RANGES_OUT_EXTRA.get(family, [])
+                                 if s not in default_out]
+    norm = lambda r: tuple(int(x) for x in r)  # noqa: E731
+    ranges_in = grid.pin("SNMF layer_ranges_in", model_name, LAYER_RANGES_IN[family],
+                         cfg.layer_ranges_in, normalize=norm)
+    ranges_out = grid.pin("SNMF layer_ranges_out", model_name, allowed_out,
+                          cfg.layer_ranges_out, default=default_out, normalize=norm)
     return ranges_in, ranges_out
 
 
@@ -154,8 +115,7 @@ class SNMFMethod(Method):
     config_class = SNMFConfig
 
     def validate_config(self, common: RunConfig) -> None:
-        validate_snmf_layer_ranges(common.method_cfg.layer_ranges_in,
-                                   common.method_cfg.layer_ranges_out, common.model_name)
+        resolve_snmf_layer_ranges(common.method_cfg, common.model_name)
 
     def __init__(self) -> None:
         self._ctx: Optional[features.ConceptContext] = None

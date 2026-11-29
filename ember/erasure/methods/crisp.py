@@ -32,9 +32,10 @@ import torch
 
 from ember.erasure import embed_edit, io, log
 from ember.erasure.config import RunConfig
-from ember.erasure.hf_layers import is_qwen
+from ember.erasure import grid
 from ember.erasure.methods.base import Method, register
 from ember.local_datasets import ConceptDataset
+from ember.models import get_spec, model_family
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 sys.path.append(str(ROOT_DIR))
@@ -64,36 +65,18 @@ QWEN_LAYER_RANGES: List[Tuple[int, int, int]] = [
 ]
 
 
-def _layer_ranges(model_name: str) -> List[Tuple[int, int, int]]:
-    name = model_name.lower()
-    if "qwen" in name:
-        return QWEN_LAYER_RANGES
-    if "llama" in name:
-        return LLAMA_LAYER_RANGES
-    return GEMMA_LAYER_RANGES
-
-
-def validate_layer_ranges(
-    ranges: List[Tuple[int, int, int]] | List[List[int]],
-    model_name: str,
-) -> List[Tuple[int, int, int]]:
-    """Ensure each ``(layer_lo, layer_hi, layer_step)`` is a valid CRISP grid range."""
-    allowed = set(_layer_ranges(model_name))
-    normalized = [tuple(int(x) for x in r) for r in ranges]
-    invalid = [r for r in normalized if r not in allowed]
-    if invalid:
-        raise ValueError(
-            f"Invalid CRISP layer_ranges {invalid} for {model_name!r}; "
-            f"allowed: {sorted(allowed)}"
-        )
-    return normalized
+LAYER_RANGES = {
+    "gemma": GEMMA_LAYER_RANGES,
+    "llama": LLAMA_LAYER_RANGES,
+    "qwen": QWEN_LAYER_RANGES,
+}
 
 
 def resolve_layer_ranges(cfg: Any, model_name: str) -> List[Tuple[int, int, int]]:
-    """Return configured layer ranges, or the model defaults when unset."""
-    if cfg.layer_ranges is None:
-        return _layer_ranges(model_name)
-    return validate_layer_ranges(cfg.layer_ranges, model_name)
+    """Configured ``(layer_lo, layer_hi, layer_step)`` ranges, or the model's presets when unset."""
+    return grid.pin("CRISP layer_ranges", model_name,
+                    LAYER_RANGES[model_family(model_name)], cfg.layer_ranges,
+                    normalize=lambda r: tuple(int(x) for x in r))
 
 
 def _layer_cache_valid(layer_path: Path) -> bool:
@@ -140,26 +123,21 @@ def _download_saes_once(model_name: str, layer_ranges: List[Tuple[int, int, int]
             os.environ["HF_HOME"] = str(writable)
             os.environ["HUGGINGFACE_HUB_CACHE"] = str(writable / "hub")
 
-    is_llama = "llama" in model_name.lower()
-    is_qwen = "qwen" in model_name.lower()
+    sae_class = {"gemma": JumpReLUSAE, "llama": TopkSae,
+                 "qwen": QwenScopeTopkSae}[model_family(model_name)]
     for layer in all_layers:
         layer_path = cache_dir / f"layer_{layer}"
         if _layer_cache_valid(layer_path):
             continue
         log.info("CRISP: downloading missing SAE for layer %d", layer)
-        if is_qwen:
-            QwenScopeTopkSae.download_and_save(layer=layer, save_path=cache_dir)
-        elif is_llama:
-            TopkSae.download_and_save(layer=layer, save_path=cache_dir)
-        else:
-            JumpReLUSAE.download_and_save(layer=layer, save_path=cache_dir)
+        sae_class.download_and_save(layer=layer, save_path=cache_dir)
 
 
 def _resolve_sae_cache(model_name: str, configured: str) -> str:
-    name = model_name.lower()
-    if "qwen" in name:
+    family = model_family(model_name)
+    if family == "qwen":
         return "qwen_sae_cache"
-    if "llama" in name and configured == "gemma_sae_cache":
+    if family == "llama" and configured == "gemma_sae_cache":
         return "llama_sae_cache"
     return configured
 
@@ -287,7 +265,7 @@ class CRISPMethod(Method):
         if cfg.truncate_len < 0:
             raise ValueError(f"crisp.truncate_len must be >= 0, got {cfg.truncate_len}")
         if cfg.layer_ranges is not None:
-            validate_layer_ranges(cfg.layer_ranges, common.model_name)
+            resolve_layer_ranges(cfg, common.model_name)
 
     def __init__(self) -> None:
         self._crisp: Any = None
@@ -439,7 +417,7 @@ class CRISPMethod(Method):
                  hp["k_features"], hp["alpha"], hp["lr"], layer_range,
                  common.method_cfg.lora_targets)
         # Qwen3.5 DeltaNet state must not be cached while LoRA backprop runs.
-        if is_qwen(common.model_name):
+        if get_spec(common.model_name).is_qwen35:
             self._crisp.model.config.use_cache = False
         with torch.enable_grad():
             unlearn_lora(crisp=self._crisp,

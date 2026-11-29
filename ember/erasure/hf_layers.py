@@ -3,11 +3,6 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
-def is_qwen(model_name: str) -> bool:
-    n = model_name.lower()
-    return "qwen3.5" in n or "qwen3_5" in n
-
-
 def decoder_layers(hf_model: Any) -> Sequence[Any]:
     """Return the transformer block ModuleList for a causal LM."""
     if hasattr(hf_model, "model") and hasattr(hf_model.model, "layers"):

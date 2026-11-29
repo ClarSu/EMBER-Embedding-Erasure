@@ -24,12 +24,13 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import torch
 
-from ember.erasure import embed_edit, io, log
+from ember.erasure import embed_edit, grid, io, log
 from ember.erasure.config import RunConfig
 from ember.erasure.methods.base import Method, register
 from ember.erasure.hf_layers import decoder_layers, rmu_module_str
 from ember.erasure.model_loader import load_hf_model
 from ember.local_datasets import ConceptDataset
+from ember.models import model_family
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 sys.path.append(str(ROOT_DIR))
@@ -64,13 +65,16 @@ QWEN_UPDATE_SETTINGS: List[UpdateSetting] = [
 ]
 
 
-def _model_family(model_name: str) -> str:
-    name = model_name.lower()
-    if "qwen" in name:
-        return "qwen"
-    if "llama" in name:
-        return "llama"
-    return "gemma"
+UPDATE_SETTINGS = {
+    "gemma": GEMMA_UPDATE_SETTINGS,
+    "llama": LLAMA_UPDATE_SETTINGS,
+    "qwen": QWEN_UPDATE_SETTINGS,
+}
+DEFAULT_ALPHAS = {
+    "gemma": [10.0, 30.0, 50.0, 100.0],
+    "llama": [30.0, 50.0, 100.0, 300.0],
+    "qwen": [30.0, 50.0, 100.0, 300.0],
+}
 
 
 def get_down_proj_param_idx(layer: torch.nn.Module) -> int:
@@ -102,15 +106,6 @@ def _resolve_down_proj_param_ids(hf_model: Any) -> List[int]:
     return [idx]
 
 
-def _allowed_update_settings(model_name: str) -> List[UpdateSetting]:
-    family = _model_family(model_name)
-    if family == "qwen":
-        return QWEN_UPDATE_SETTINGS
-    if family == "llama":
-        return LLAMA_UPDATE_SETTINGS
-    return GEMMA_UPDATE_SETTINGS
-
-
 def _setting_key(setting: UpdateSetting) -> Tuple[str, int, Tuple[int, ...]]:
     return (setting[0], int(setting[1]), tuple(int(x) for x in setting[2]))
 
@@ -126,43 +121,23 @@ def _normalize_update_setting(entry: Dict[str, Any] | UpdateSetting) -> UpdateSe
     return (str(name), int(layer_id), [int(x) for x in layer_ids])
 
 
-def validate_update_settings(
-    settings: List[Dict[str, Any]] | List[UpdateSetting],
-    model_name: str,
-) -> List[UpdateSetting]:
-    """Ensure each RMU update setting matches a valid grid preset."""
-    allowed = {_setting_key(s) for s in _allowed_update_settings(model_name)}
-    normalized = [_normalize_update_setting(s) for s in settings]
-    invalid = [s for s in normalized if _setting_key(s) not in allowed]
-    if invalid:
-        raise ValueError(
-            f"Invalid RMU update_settings {invalid} for {model_name!r}; "
-            f"allowed: {sorted(allowed)}"
-        )
-    return normalized
-
-
 def resolve_update_settings(cfg: Any, model_name: str) -> List[UpdateSetting]:
-    """Return configured update settings, or the model defaults when unset."""
-    if cfg.update_settings is None:
-        return _allowed_update_settings(model_name)
-    return validate_update_settings(cfg.update_settings, model_name)
+    """Configured RMU update settings, or the model's presets when unset."""
+    return grid.pin("RMU update_settings", model_name,
+                    UPDATE_SETTINGS[model_family(model_name)], cfg.update_settings,
+                    normalize=_normalize_update_setting, key=_setting_key)
 
 
 def _grids_and_settings(common: RunConfig
                         ) -> Tuple[List[float], List[float], List[float],
                                    List[UpdateSetting]]:
     cfg = common.method_cfg
-    family = _model_family(common.model_name)
     lrs = cfg.lr_grid or [1e-5, 1e-4, 3e-4]
     steerings = cfg.steering_grid or [30.0, 100.0, 300.0, 1000.0]
     if cfg.alpha_grid is not None:
         alphas = cfg.alpha_grid
-    elif family == "gemma":
-        alphas = [10.0, 30.0, 50.0, 100.0]
     else:
-        # Llama, Qwen
-        alphas = [30.0, 50.0, 100.0, 300.0]
+        alphas = DEFAULT_ALPHAS[model_family(common.model_name)]
     settings = resolve_update_settings(cfg, common.model_name)
     return lrs, alphas, steerings, settings
 
@@ -218,8 +193,7 @@ class RMUMethod(Method):
     config_class = RMUConfig
 
     def validate_config(self, common: RunConfig) -> None:
-        if common.method_cfg.update_settings is not None:
-            validate_update_settings(common.method_cfg.update_settings, common.model_name)
+        resolve_update_settings(common.method_cfg, common.model_name)
 
     def __init__(self) -> None:
         self._frozen_model: Any = None

@@ -1,9 +1,11 @@
 """Model wrapper for generation-based evaluation."""
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import torch
+
+from ember.models import model_family
 
 
 class WrappedHFModel:
@@ -26,14 +28,17 @@ class WrappedHFModel:
     def is_it(self) -> bool:
         return self.it
 
+    def _family(self) -> Optional[str]:
+        return model_family(self.tokenizer_name(), strict=False)
+
     def _is_llama(self) -> bool:
-        return "llama" in self.tokenizer_name().lower()
+        return self._family() == "llama"
 
     def _is_gemma(self) -> bool:
-        return "gemma" in self.tokenizer_name().lower()
+        return self._family() == "gemma"
 
     def _is_qwen(self) -> bool:
-        return "qwen" in self.tokenizer_name().lower()
+        return self._family() == "qwen"
 
     def _device(self) -> torch.device:
         return next(self.model.parameters()).device
