@@ -55,7 +55,7 @@ experiments/crisp_features/*/
 
 outputs/
 
-# Backups written by prepare_*/upsert_* scripts (--backup)
+# Backups written by prepare_* scripts (--backup)
 *.bak
 
 # Ad-hoc report output
