@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import os
 import json
 import argparse
 import ast
@@ -11,14 +10,13 @@ import concurrent.futures
 
 import pandas as pd
 from tqdm import tqdm
-from google import genai  # type: ignore
 from google.genai import types  # type: ignore
 
-from ember.env import check_package_location
+from ember.env import check_package_location, load_env
+from ember.evals.gemini import make_client, normalize_model_name
 from ember.timing import Timer
 from ember.utils import _safe_concept, _safe_model_name, update_timing
 from ember.display import short_path
-
 
 # -------------------- Prompts --------------------
 
@@ -55,7 +53,6 @@ Description: {desc}
 Answer:
 """
 
-
 # -------------------- Helpers --------------------
 
 def _atomic_write_csv(df: pd.DataFrame, path: Path) -> None:
@@ -63,7 +60,6 @@ def _atomic_write_csv(df: pd.DataFrame, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(tmp, index=False)
     tmp.replace(path)
-
 
 def _parse_list_cell(cell) -> List[str]:
     if cell is None or (isinstance(cell, float) and pd.isna(cell)): return []
@@ -80,7 +76,6 @@ def _parse_list_cell(cell) -> List[str]:
     if sep is None: return [s]
     return [t.strip().strip("'").strip('"') for t in s.split(sep) if t.strip()]
 
-
 def _load_existing_interpretations(path: Path) -> pd.DataFrame:
     if path.exists():
         try:
@@ -88,7 +83,6 @@ def _load_existing_interpretations(path: Path) -> pd.DataFrame:
         except Exception:
             pass
     return pd.DataFrame()
-
 
 def _existing_keys(df: pd.DataFrame) -> set:
     keys = set()
@@ -100,26 +94,15 @@ def _existing_keys(df: pd.DataFrame) -> set:
             continue
     return keys
 
-
 # -------------------- Gemini Client --------------------
 
 class SimpleGeminiClient:
     def __init__(self, model_name: str = "gemini-2.5-flash-lite", max_retries: int = 3, sleep_seconds: float = 5.0):
-        api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_TOKEN") or os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            raise RuntimeError("No Gemini API key found. Set GOOGLE_API_KEY, GEMINI_API_TOKEN, or GEMINI_API_KEY.")
-        self.model_name = self._normalize_model_name(model_name)
-        self.client = genai.Client(vertexai=True, api_key=api_key)
+        self.client = make_client()
+        self.model_name = normalize_model_name(model_name)
         self.gen_config = types.GenerateContentConfig(temperature=0.2, max_output_tokens=350)
         self.max_retries = max_retries
         self.sleep_seconds = sleep_seconds
-
-    @staticmethod
-    def _normalize_model_name(model_name: str) -> str:
-        # google-genai expects plain model IDs (e.g. "gemini-2.5-flash-lite").
-        if model_name.startswith("models/"):
-            return model_name.split("/", 1)[1]
-        return model_name
 
     def generate(self, prompt: str) -> str:
         last_err: Optional[Exception] = None
@@ -146,7 +129,6 @@ class SimpleGeminiClient:
                 if attempt < self.max_retries: time.sleep(self.sleep_seconds)
         raise RuntimeError(f"Gemini failed after {self.max_retries} attempts: {last_err}")
 
-
 # -------------------- Interpretation Logic --------------------
 
 def get_description(client: SimpleGeminiClient, tokens: List[str]) -> str:
@@ -165,7 +147,6 @@ def get_description(client: SimpleGeminiClient, tokens: List[str]) -> str:
         pass
     return s
 
-
 def classify_membership_with_desc(client: SimpleGeminiClient, concept_name: str, description: str) -> Tuple[
         Optional[bool], Optional[float]]:
     prompt = MEMBERSHIP_PROMPT.format(concept=concept_name, desc=description)
@@ -179,7 +160,6 @@ def classify_membership_with_desc(client: SimpleGeminiClient, concept_name: str,
     except Exception:
         pass
     return None, None
-
 
 def _process_single_feature(client: SimpleGeminiClient, concept_name: str, row: pd.Series, source_col: str, top_k: int,
                              model_name: str, rank: int, ratio_col: str) -> Optional[Dict[str, Any]]:
@@ -211,7 +191,6 @@ def _process_single_feature(client: SimpleGeminiClient, concept_name: str, row: 
     except Exception as e:
         print(f"[warn] Error interpreting feature (layer={row.get('layer', 0)}, feature={row.get('feature', 'N/A')}): {e}")
         return None
-
 
 def interpret_source(client: SimpleGeminiClient, df_tokens: pd.DataFrame, concept_name: str, model_name: str, rank: int,
                      source_col: str, out_path: Path, ratio_col: str, top_k: int, save_every: int, resume: bool,
@@ -255,7 +234,6 @@ def interpret_source(client: SimpleGeminiClient, df_tokens: pd.DataFrame, concep
             subset=["layer", "feature", "source"], keep="first")
     _atomic_write_csv(merged_final, out_path)
     return merged_final
-
 
 # -------------------- Main Driver --------------------
 
@@ -324,10 +302,8 @@ def run_for_concept_and_track(concept_name: str, track: str, client: SimpleGemin
     df_pot.to_csv(potential_out, index=False)
     print(f"[done] Saved interpretations to {short_path(interp_dir)}")
 
-
 def main():
-    from dotenv import load_dotenv
-    load_dotenv()
+    load_env()
     parser = argparse.ArgumentParser(description="Interpret MF features via Gemini (MLP and embedding tracks).")
     parser.add_argument("--concepts", nargs="+", default=[
         "Ancient Rome", "Artificial intelligence", "Baseball", "Cannabis",
@@ -374,7 +350,6 @@ def main():
         safe_concept = _safe_concept(concept)
         tracks_key = "_".join(args.tracks)
         update_timing(timing_path, f"{safe_concept}_rank{args.rank}_interp_{tracks_key}_s", elapsed)
-
 
 if __name__ == "__main__":
     check_package_location()

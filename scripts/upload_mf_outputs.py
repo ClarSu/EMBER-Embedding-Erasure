@@ -34,9 +34,9 @@ import os
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
 
 from ember.display import short_path
+from ember.env import load_env
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = REPO_ROOT / "mf_outputs"
@@ -186,7 +186,7 @@ snapshot_download(repo_id="{repo_id}", repo_type="dataset", local_dir="mf_output
 
 
 def main() -> None:
-    load_dotenv(REPO_ROOT / ".env")
+    load_env()
     args = parse_args()
 
     token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
