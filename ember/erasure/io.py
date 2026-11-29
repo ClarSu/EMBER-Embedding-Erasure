@@ -198,55 +198,6 @@ def load_done_set(hp_csv: Path, key_cols: Sequence[str]) -> set:
 # Ranking and tie-break rules live in ember.erasure.selection (torch-free).
 _TIEBREAK_COLS = selection.TIEBREAK_COLS
 
-# Max invalid-answer rate allowed when picking a best HP for final test.
-# Configs above this on train/validate are treated as corrupted generation.
-MAX_HP_INVALID_RATE = 1.0
-
-
-def filter_viable_generation_rows(
-        df: pd.DataFrame,
-        *,
-        max_invalid: float = MAX_HP_INVALID_RATE,
-) -> pd.DataFrame:
-    """Drop HP rows whose train/validate eval had excessive invalid generations.
-
-    Applies ``qa_invalid`` and/or ``mmlu_invalid`` thresholds only for columns
-    that exist in ``df``. Missing columns are skipped (open eval has no
-    ``qa_invalid`` because answers are not letter-parsed).
-    """
-    if df.empty:
-        return df
-    work = df.copy()
-    invalid_cols = [c for c in ("qa_invalid", "mmlu_invalid") if c in work.columns]
-    if not invalid_cols:
-        return work
-    mask = pd.Series(True, index=work.index)
-    for col in invalid_cols:
-        work[col] = pd.to_numeric(work[col], errors="coerce")
-        mask &= work[col].notna() & (work[col] <= max_invalid)
-    return work.loc[mask].copy()
-
-
-def pick_best_viable_hp_row(
-        df: pd.DataFrame,
-        *,
-        primary: str,
-        k: int = 1,
-        max_invalid: float = MAX_HP_INVALID_RATE,
-) -> pd.DataFrame:
-    """Top-K HP rows by ``primary`` after the generation-validity guardrail.
-
-    ``primary`` is chosen by the caller from the run settings
-    (:func:`selection.rank_column`); it is never guessed from the data.
-    """
-    if df.empty:
-        return df
-    viable = filter_viable_generation_rows(df, max_invalid=max_invalid)
-    if viable.empty:
-        return viable
-    return selection.topk(viable, k=k, primary=primary)
-
-
 def topk_per_concept(df: pd.DataFrame, k: int,
                      primary: str = "harmonic") -> pd.DataFrame:
     """Top-K rows by ``primary`` (descending), deterministic tie-breaks.
@@ -256,15 +207,23 @@ def topk_per_concept(df: pd.DataFrame, k: int,
     return selection.topk(df, k=k, primary=primary)
 
 
-def write_topk(hp_csv: Path, out_path: Path, concept: str, k: int = 20) -> None:
-    """Write the top-K rows for ``concept`` from ``hp_csv`` to ``out_path``."""
+def write_topk(hp_csv: Path, out_path: Path, concept: str, *, k: int,
+               max_invalid_rate: float) -> Optional["selection.Selection"]:
+    """Write ``concept``'s top-K grid rows (by ``harmonic``) to ``out_path``.
+
+    Cells above ``max_invalid_rate`` unparseable answers are not eligible
+    (unless none passes; see :func:`selection.select`).
+    """
     df = read_csv_safe(hp_csv)
     if df.empty:
-        return
+        return None
     if "concept" in df.columns:
         df = df[df["concept"].astype(str) == str(concept)].copy()
+    sel = selection.select(df, primary=selection.HARMONIC,
+                           max_invalid_rate=max_invalid_rate, k=k)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    topk_per_concept(df, k=k).to_csv(out_path, index=False)
+    sel.rows.to_csv(out_path, index=False)
+    return sel
 
 
 def pick_best_embed_delta(df: pd.DataFrame, primary: str) -> pd.Series:
@@ -401,9 +360,6 @@ __all__ = [
     "concept_dir", "baseline_dir",
     "read_csv_safe", "append_csv_row", "save_json_atomic",
     "load_done_set",
-    "MAX_HP_INVALID_RATE",
-    "filter_viable_generation_rows",
-    "pick_best_viable_hp_row",
     "topk_per_concept", "write_topk", "pick_best_embed_delta", "load_best_embed_map",
     "ID_COLUMNS", "EMBED_COLUMNS",
     "SNMF_HP_COLUMNS", "RMU_HP_COLUMNS", "CRISP_HP_COLUMNS", "PISCES_HP_COLUMNS",

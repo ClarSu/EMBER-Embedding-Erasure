@@ -331,8 +331,11 @@ def _run_method_grid(method: methods_base.Method, cfg: RunConfig,
             method.restore(hf_model, snap)
             method.on_concept_end(hf_model, concept, cfg)
             if method.writes_topk_csv():
-                io.write_topk(hp_csv, cdir / "top_hps.csv", concept, k=cfg.topk)
+                sel = io.write_topk(hp_csv, cdir / "top_hps.csv", concept, k=cfg.topk,
+                                    max_invalid_rate=cfg.hp_selection.max_invalid_rate)
                 log.info("wrote top-%d to %s", cfg.topk, cdir / "top_hps.csv")
+                if sel is not None:
+                    _log_selection("grid top-k", sel)
             method.after_concept_grid(concept, hp_csv, out_dir, cfg)
 
     if not method.requires_full_reload:
@@ -374,6 +377,14 @@ def _run_validate_topk(method: methods_base.Method, cfg: RunConfig,
             if top_df.empty:
                 log.info("top_hps.csv empty; skipping validate")
                 continue
+            # top_hps.csv from an older run may predate the invalid-answer limit.
+            passing, excluded = selection.split_by_invalid_rate(
+                top_df, cfg.hp_selection.max_invalid_rate)
+            if len(excluded) and len(passing):
+                log.info("validate: skipping %d/%d top rows with qa_invalid or "
+                         "mmlu_invalid > %.2f", len(excluded), len(top_df),
+                         cfg.hp_selection.max_invalid_rate)
+                top_df = passing
 
             done = (io.load_done_set(valid_csv, method.hp_key_columns())
                     if not cfg.overwrite else set())
@@ -447,6 +458,15 @@ def _run_validate_topk(method: methods_base.Method, cfg: RunConfig,
 # Step 4: final test                                                          #
 # ========================================================================== #
 
+def _log_selection(stage: str, sel: "selection.Selection") -> None:
+    if sel.max_invalid_rate is not None and sel.n_excluded:
+        log.info("%s: excluded %d/%d candidates with qa_invalid or mmlu_invalid > %.2f",
+                 stage, sel.n_excluded, sel.n_candidates, sel.max_invalid_rate)
+    if sel.none_passed:
+        log.warning("%s: no candidate within the invalid-answer limit %.2f; "
+                    "ranked all %d instead", stage, sel.max_invalid_rate, sel.n_candidates)
+
+
 def _pick_best_hp_for_test(
         method: methods_base.Method, cfg: RunConfig, hp_csv: Path,
         valid_csv: Optional[Path] = None,
@@ -455,38 +475,32 @@ def _pick_best_hp_for_test(
 
     Validation rows are ranked by ``harmonic_alpaca`` only when Alpaca was
     evaluated at validation (``eval.alpaca`` and the judge not skipped),
-    otherwise by ``harmonic``. Rows missing that score raise instead of being
-    ranked as a subset (see ember.erasure.selection).
+    otherwise by ``harmonic``, among cells within
+    ``hp_selection.max_invalid_rate`` unparseable answers. Rows missing the
+    ranking score raise instead of being ranked as a subset.
     """
+    sel = None
+    source = None
     if valid_csv is not None and valid_csv.exists():
         vdf = io.read_csv_safe(valid_csv)
         if not vdf.empty:
             primary = selection.rank_column(
                 cfg.eval.alpaca and not cfg.eval.skip_llm_judge)
-            viable = io.filter_viable_generation_rows(vdf)
-            excluded = len(vdf) - len(viable)
-            if excluded:
-                log.info(
-                    "generation guardrail: excluded %d/%d validate rows with "
-                    "qa_invalid or mmlu_invalid > %.2f",
-                    excluded, len(vdf), io.MAX_HP_INVALID_RATE,
-                )
-            if viable.empty:
-                log.warning(
-                    "no validate HP rows pass generation guardrail "
-                    "(qa_invalid <= %.2f, mmlu_invalid <= %.2f)",
-                    io.MAX_HP_INVALID_RATE, io.MAX_HP_INVALID_RATE,
-                )
-            else:
-                top = io.pick_best_viable_hp_row(vdf, k=1, primary=primary)
-                if not top.empty:
-                    log.info("final-test HP: best validate row by %s", primary)
-                    return top.iloc[0].to_dict()
-    df = io.read_csv_safe(hp_csv)
-    if df.empty:
+            sel = selection.select(vdf, primary=primary,
+                                   max_invalid_rate=cfg.hp_selection.max_invalid_rate)
+            source = valid_csv.name
+    if sel is None:
+        df = io.read_csv_safe(hp_csv)
+        if df.empty:
+            return None
+        sel = method.hp_selection(df, cfg)
+        source = hp_csv.name
+    if sel is None or sel.best is None:
         return None
-    row = method.pick_best_hp_row(df, cfg)
-    return None if row is None else row.to_dict()
+    _log_selection("final-test pick", sel)
+    log.info("final-test HP: best row of %s by %s (%d candidates)",
+             source, sel.rank_column, sel.n_candidates)
+    return sel.best.to_dict()
 
 
 _EVAL_METRIC_COLS = ("qa_acc", "mmlu_frac", "harmonic_alpaca", "alp_instr_frac")

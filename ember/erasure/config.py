@@ -84,6 +84,17 @@ class SelectionConfig:
 
 
 @dataclass
+class HPSelectionConfig:
+    """How the best hyper-parameter cell is chosen (ember.erasure.selection)."""
+    # A grid / validation cell whose evaluation had more than this fraction of
+    # unparseable answers (qa_invalid or mmlu_invalid) is not eligible at grid
+    # top-k, validation or the final-test pick. Unparseable answers count as
+    # wrong, so such cells look like strong forgetting while generation is
+    # broken. Provisional default.
+    max_invalid_rate: float = 0.2
+
+
+@dataclass
 class SNMFGridConfig:
     w_mode: str = "out"
     feature_source: str = "all"
@@ -199,6 +210,7 @@ class RunConfig:
 
     ember_step: EMBERStepConfig = field(default_factory=EMBERStepConfig)
     selection: SelectionConfig = field(default_factory=SelectionConfig)
+    hp_selection: HPSelectionConfig = field(default_factory=HPSelectionConfig)
     eval: EvalConfig = field(default_factory=EvalConfig)
     relearning: RelearningConfig = field(default_factory=RelearningConfig)
     checkpoint: CheckpointConfig = field(default_factory=CheckpointConfig)
@@ -240,6 +252,9 @@ class RunConfig:
         if (self.selection.neurons_thresh is not None
                 and self.selection.coverage_thresh is not None):
             raise ValueError("Use at most one of selection.neurons_thresh / coverage_thresh")
+        if not 0.0 <= float(self.hp_selection.max_invalid_rate) <= 1.0:
+            raise ValueError("hp_selection.max_invalid_rate must be in [0, 1], "
+                             f"got {self.hp_selection.max_invalid_rate}")
         if self.method == "ember" and self.ember_step.enabled:
             self.ember_step.enabled = False
         if self.method == "crisp":
@@ -303,6 +318,7 @@ def load_yaml(path: Path) -> RunConfig:
     sub_classes = {
         "ember_step": EMBERStepConfig,
         "selection": SelectionConfig,
+        "hp_selection": HPSelectionConfig,
         "eval": EvalConfig,
         "relearning": RelearningConfig,
         "checkpoint": CheckpointConfig,
@@ -391,7 +407,7 @@ def parse_args(argv: Optional[List[str]] = None) -> RunConfig:
 
 __all__ = [
     "METHODS", "TRAIN_EVAL_MODES",
-    "EMBERStepConfig", "SelectionConfig",
+    "EMBERStepConfig", "SelectionConfig", "HPSelectionConfig",
     "SNMFGridConfig", "RMUGridConfig", "CRISPGridConfig", "EMBERConfig",
     "PISCESGridConfig",
     "EvalConfig", "RelearningConfig", "CheckpointConfig", "RunConfig",

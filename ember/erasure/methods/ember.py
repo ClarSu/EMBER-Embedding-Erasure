@@ -123,10 +123,16 @@ class EMBERMethod(Method):
         # evaluated unless the LLM judge is skipped.
         return selection.rank_column(not common.eval.skip_llm_judge)
 
-    def pick_best_hp_row(self, hps_df: Any, common: RunConfig) -> Optional[Any]:
+    def hp_selection(self, hps_df: Any, common: RunConfig) -> Optional[Any]:
+        # The best-delta rule (incl. "all scores 0 -> delta 0") replaces the
+        # generic pick; the invalid-answer limit is not applied here.
         if hps_df is None or hps_df.empty:
             return None
-        return io.pick_best_embed_delta(hps_df, self._grid_rank_column(common))
+        rank_col = self._grid_rank_column(common)
+        best = io.pick_best_embed_delta(hps_df, rank_col)
+        return selection.Selection(rows=best.to_frame().T, rank_column=rank_col,
+                                   max_invalid_rate=None, n_candidates=len(hps_df),
+                                   n_excluded=0)
 
     def after_concept_grid(self, concept: str, hp_csv_path: Path,
                            grid_out_dir: Path, common: RunConfig) -> None:

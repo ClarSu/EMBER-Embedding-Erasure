@@ -98,5 +98,58 @@ class EmbedDeltaTest(unittest.TestCase):
         self.assertEqual(row["delta_embed"], 0.1)
 
 
+
+class InvalidRateLimitTest(unittest.TestCase):
+    """hp_selection.max_invalid_rate: grid top-k, validation and final-test pick."""
+
+    def _cells(self):
+        # Cell 0 scores best only because 92% of its QA answers are unparseable.
+        return pd.DataFrame({
+            "lr": [1e-5, 2e-5, 3e-5, 4e-5],
+            "harmonic": [0.87, 0.82, 0.77, 0.70],
+            "qa_invalid": [0.92, 0.00, 0.10, 0.25],
+            "mmlu_invalid": [0.00, 0.00, 0.00, 0.30],
+        })
+
+    def test_split_by_invalid_rate(self):
+        passing, excluded = selection.split_by_invalid_rate(self._cells(), 0.2)
+        self.assertEqual(list(passing["lr"]), [2e-5, 3e-5])
+        self.assertEqual(list(excluded["lr"]), [1e-5, 4e-5])
+
+    def test_select_skips_broken_cell(self):
+        sel = selection.select(self._cells(), primary="harmonic", max_invalid_rate=0.2)
+        self.assertAlmostEqual(sel.best["harmonic"], 0.82)
+        self.assertEqual((sel.n_candidates, sel.n_excluded, sel.none_passed), (4, 2, False))
+
+    def test_limit_one_keeps_every_cell(self):
+        sel = selection.select(self._cells(), primary="harmonic", max_invalid_rate=1.0)
+        self.assertAlmostEqual(sel.best["harmonic"], 0.87)
+        self.assertEqual(sel.n_excluded, 0)
+
+    def test_topk_respects_limit(self):
+        sel = selection.select(self._cells(), primary="harmonic", max_invalid_rate=0.2, k=3)
+        self.assertEqual(list(sel.rows["lr"]), [2e-5, 3e-5])
+
+    def test_none_passing_ranks_all_and_flags_it(self):
+        df = self._cells().assign(qa_invalid=[0.9, 0.8, 0.7, 0.6])
+        sel = selection.select(df, primary="harmonic", max_invalid_rate=0.2)
+        self.assertTrue(sel.none_passed)
+        self.assertAlmostEqual(sel.best["harmonic"], 0.87)
+
+    def test_column_without_values_is_ignored(self):
+        # Open-QA runs have no parsed QA answers: an all-NaN qa_invalid must
+        # not exclude every candidate.
+        df = self._cells().assign(qa_invalid=[NAN] * 4, mmlu_invalid=[0.0] * 4)
+        sel = selection.select(df, primary="harmonic", max_invalid_rate=0.2)
+        self.assertEqual(sel.n_excluded, 0)
+        self.assertAlmostEqual(sel.best["harmonic"], 0.87)
+
+    def test_describe_records_the_rule(self):
+        sel = selection.select(self._cells(), primary="harmonic", max_invalid_rate=0.2)
+        self.assertEqual(sel.describe(), {
+            "rank_column": "harmonic", "max_invalid_rate": 0.2, "n_candidates": 4,
+            "n_excluded_invalid": 2, "none_passed_invalid_limit": False})
+
+
 if __name__ == "__main__":
     unittest.main()

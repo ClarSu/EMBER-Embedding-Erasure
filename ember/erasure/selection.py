@@ -11,15 +11,24 @@ silently ranking a subset or falling back to the first row.
 
 Rows written for no-op cells (e.g. ``delta_embed = 0``) carry explicit zeros,
 so they are rankable under either column.
+
+Before ranking, :func:`select` drops candidates whose evaluation produced too
+many unparseable answers (``qa_invalid`` / ``mmlu_invalid`` above
+``hp_selection.max_invalid_rate``): an unparseable answer counts as wrong, so such
+cells look like strong forgetting while the model is just broken.
 """
 from __future__ import annotations
 
-from typing import List
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 
 HARMONIC = "harmonic"
 HARMONIC_ALPACA = "harmonic_alpaca"
+
+# Per-row fractions of answers that could not be parsed (MC letter / MMLU).
+INVALID_RATE_COLS: Tuple[str, ...] = ("qa_invalid", "mmlu_invalid")
 
 # Tie-breakers after the ranking column (ascending): prefer the smaller edit /
 # earlier layer / smaller lr when scores are equal. Columns absent from a
@@ -94,7 +103,65 @@ def pick_best_embed_delta(df: pd.DataFrame, primary: str) -> pd.Series:
                             kind="mergesort").iloc[0]
 
 
+def split_by_invalid_rate(df: pd.DataFrame, max_invalid_rate: float
+                          ) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Split rows into (passing, excluded) by the invalid-answer limit.
+
+    Only columns of :data:`INVALID_RATE_COLS` that have at least one value are
+    checked (open-QA runs have no parsed QA answers). In a checked column, a
+    row passes if its value is present and <= ``max_invalid_rate``.
+    """
+    active = [c for c in INVALID_RATE_COLS
+              if c in df.columns and pd.to_numeric(df[c], errors="coerce").notna().any()]
+    if df.empty or not active:
+        return df, df.iloc[0:0]
+    mask = pd.Series(True, index=df.index)
+    for col in active:
+        values = pd.to_numeric(df[col], errors="coerce")
+        mask &= values.notna() & (values <= max_invalid_rate)
+    return df.loc[mask], df.loc[~mask]
+
+
+@dataclass
+class Selection:
+    """Result of :func:`select`: the chosen rows and how they were chosen."""
+    rows: pd.DataFrame
+    rank_column: str
+    max_invalid_rate: Optional[float]
+    n_candidates: int
+    n_excluded: int
+    # Every candidate exceeded the invalid-answer limit, so all of them were
+    # ranked instead (logged as a warning; e.g. pinned single-cell runs).
+    none_passed: bool = False
+
+    @property
+    def best(self) -> Optional[pd.Series]:
+        return None if self.rows.empty else self.rows.iloc[0]
+
+    def describe(self) -> Dict[str, Any]:
+        return {"rank_column": self.rank_column,
+                "max_invalid_rate": self.max_invalid_rate,
+                "n_candidates": self.n_candidates,
+                "n_excluded_invalid": self.n_excluded,
+                "none_passed_invalid_limit": self.none_passed}
+
+
+def select(df: pd.DataFrame, *, primary: str, max_invalid_rate: float,
+           k: int = 1) -> Selection:
+    """Apply the invalid-answer limit, then take the top ``k`` by ``primary``."""
+    if df.empty:
+        return Selection(df, primary, max_invalid_rate, 0, 0)
+    passing, excluded = split_by_invalid_rate(df, max_invalid_rate)
+    none_passed = passing.empty
+    pool = df if none_passed else passing
+    return Selection(rows=topk(pool, k=k, primary=primary), rank_column=primary,
+                     max_invalid_rate=max_invalid_rate, n_candidates=len(df),
+                     n_excluded=len(excluded), none_passed=none_passed)
+
+
 __all__ = [
-    "HARMONIC", "HARMONIC_ALPACA", "TIEBREAK_COLS", "SelectionError",
+    "HARMONIC", "HARMONIC_ALPACA", "TIEBREAK_COLS", "INVALID_RATE_COLS",
+    "SelectionError", "Selection",
     "rank_column", "require_filled", "topk", "pick_best_embed_delta",
+    "split_by_invalid_rate", "select",
 ]
