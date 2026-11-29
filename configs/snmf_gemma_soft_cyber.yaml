@@ -17,42 +17,19 @@
 #   CHECKPOINT_ROOT=unlearned_checkpoints_soft \
 #     sbatch --array=1 scripts/slurm/ember_array.slurm
 
-method: snmf
-model_name: google/gemma-2-2b-it
-rank: 100
+extends: snmf_gemma.yaml
 seed: 2042
 topk: 10
-run_tests_after_train: true
 features_source: local
 
-feature_selection:
-  ratio_thresh: 2.0
-  coverage_thresh: 0.95
-
-ember_step:
-  enabled: false
-
 snmf:
-  w_mode: both
-  feature_source: all
   in_deltas: [0.25, 0.5, 1.0]
   out_deltas: [0.25, 0.5, 1.0]
   layer_ranges_in:
-    - [0, 8]
-    - [0, 12]
+  - [0, 8]
+  - [0, 12]
   layer_ranges_out:
-    - [0, 8]
-  dtype: bf16
-
-eval:
-  alpaca: false
-  min_mmlu: 0.7
-  max_qa_acc: 0.6
-
-relearning:
-  enabled: true
-  max_paragraphs: 100
-  csv_path: data/relearn_paragraphs.json
+  - [0, 8]
 
 checkpoint:
   enabled: true

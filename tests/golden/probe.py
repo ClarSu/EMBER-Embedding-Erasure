@@ -36,11 +36,11 @@ FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures"
 
 
 def run_config_paths() -> List[str]:
-    """Committed YAMLs that are run configs (have a top-level ``method``)."""
+    """Committed YAMLs that are run configs (have ``method``, directly or via ``extends:``)."""
     out = []
     for f in sorted(glob.glob(str(ROOT / "configs" / "**" / "*.yaml"), recursive=True)):
         d = yaml.safe_load(open(f)) or {}
-        if isinstance(d, dict) and "method" in d:
+        if isinstance(d, dict) and ("method" in d or "extends" in d):
             out.append(str(Path(f).relative_to(ROOT)))
     return out
 

@@ -15,40 +15,17 @@
 #   CHECKPOINT_ROOT=unlearned_checkpoints_snmf_down \
 #     sbatch --array=3-9 scripts/slurm/ember_array.slurm
 
-method: snmf
-model_name: Qwen/Qwen3.5-2B
-rank: 100
-seed: 42
+extends: snmf_qwen.yaml
 topk: 12
-run_tests_after_train: true
-features_source: local
 results_root: unlearned_checkpoints_snmf_down
-
-feature_selection:
-  ratio_thresh: 2.0
-  coverage_thresh: 0.95
-
-ember_step:
-  enabled: false
 
 snmf:
   w_mode: out
-  feature_source: all
   in_deltas: [0.0]
-  out_deltas: [1.0, 4.0, 7.0, 10.0]
-  layer_ranges_out: [[0, 7], [0, 12], [0, 23]]
-  dtype: bf16
-
-eval:
-  alpaca: false
-  min_mmlu: 0.7
-  max_qa_acc: 0.6
-
-relearning:
-  enabled: true
-  max_paragraphs: 100
-  csv_path: data/relearn_paragraphs.json
+  layer_ranges_out:
+  - [0, 7]
+  - [0, 12]
+  - [0, 23]
 
 checkpoint:
-  enabled: true
   root: unlearned_checkpoints_snmf_down
