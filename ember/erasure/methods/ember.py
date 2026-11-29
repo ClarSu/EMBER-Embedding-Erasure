@@ -21,6 +21,7 @@ import pandas as pd
 
 from ember.erasure import embed_edit, features, io, log, selection
 from ember.erasure.config import EMBER_DELTAS, RunConfig
+from ember.erasure.eval_policy import EvalPolicy
 from ember.erasure.methods.base import Method, register
 
 
@@ -120,7 +121,7 @@ class EMBERMethod(Method):
 
     def grid_eval_kwargs(self, common: RunConfig) -> Dict[str, Any]:
         return {
-            "eval_alpaca": True,
+            "eval_alpaca": EvalPolicy.from_config(common).ember_grid_alpaca,
             "min_mmlu": 0.90,
             "max_qa_acc": None,
             "min_alpaca": 0.9,
@@ -128,9 +129,7 @@ class EMBERMethod(Method):
 
     @staticmethod
     def _grid_rank_column(common: RunConfig) -> str:
-        # The EMBER grid always requests Alpaca (grid_eval_kwargs), so it is
-        # evaluated unless the LLM judge is skipped.
-        return selection.rank_column(not common.eval.skip_llm_judge)
+        return selection.rank_column(EvalPolicy.from_config(common).ember_grid_alpaca)
 
     def hp_selection(self, hps_df: Any, common: RunConfig) -> Optional[Any]:
         # Best-delta rule: invalid-answer limit, then rank; delta 0 if no

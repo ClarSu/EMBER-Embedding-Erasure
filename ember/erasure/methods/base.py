@@ -22,6 +22,7 @@ from abc import ABC, abstractmethod
 from typing import Any, Dict, Iterable, List, Optional
 
 from ember.erasure.config import RunConfig
+from ember.erasure.eval_policy import EvalPolicy
 
 
 class Method(ABC):
@@ -139,10 +140,11 @@ class Method(ABC):
         early-discard bad cells. Methods that need Alpaca during their grid
         (notably EMBER) override this with tighter thresholds.
         """
+        policy = EvalPolicy.from_config(common)
         return {
             "eval_alpaca": False,
-            "min_mmlu": common.eval.min_mmlu,
-            "max_qa_acc": common.eval.max_qa_acc,
+            "min_mmlu": policy.min_mmlu,
+            "max_qa_acc": policy.max_qa_acc,
             "min_alpaca": None,
         }
 

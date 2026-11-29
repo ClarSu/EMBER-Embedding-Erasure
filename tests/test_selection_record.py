@@ -20,6 +20,7 @@ class SelectionRecordTest(unittest.TestCase):
         from ember.erasure import checkpoints, pipeline
         from ember.erasure.config import RunConfig
         from ember.erasure.methods.base import get
+        from ember.erasure.eval_policy import EvalPolicy
         from ember.erasure.paths import RunPaths
         import ember.erasure.methods  # noqa: F401  (registers methods)
 
@@ -45,7 +46,8 @@ class SelectionRecordTest(unittest.TestCase):
             }).to_csv(train_dir / "top_hps_valid.csv", index=False)
 
             best, record = pipeline._pick_best_hp_for_test(
-                get("rmu"), cfg, train_dir / "hps.csv", train_dir / "top_hps_valid.csv")
+                get("rmu"), cfg, EvalPolicy.from_config(cfg),
+                train_dir / "hps.csv", train_dir / "top_hps_valid.csv")
             self.assertAlmostEqual(best["harmonic"], 0.82)
             self.assertEqual(record, {
                 "source": "top_hps_valid.csv", "rank_column": "harmonic",

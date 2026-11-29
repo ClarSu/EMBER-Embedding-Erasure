@@ -28,11 +28,10 @@ from ember.erasure import log
 from ember.erasure import model_loader
 from ember.erasure import relearning as relearn_mod
 from ember.erasure.config import RunConfig
+from ember.erasure.eval_policy import EvalPolicy
 from ember.erasure.paths import RunPaths
 from ember.erasure.methods import base as methods_base
 from ember.timing import Timer
-
-_ALPACA_BATCH_SIZE_DEFAULT = 50
 
 # Per-concept wall-clock per stage, accumulated during one run() call and
 # written to timing.json in the run root. Keyed concept -> stage -> seconds.
@@ -93,30 +92,30 @@ def run(cfg: RunConfig) -> None:
             dtype=model_loader.pick_dtype("bf16"),
         )
 
-    alpaca_bs = cfg.eval.alpaca_batch_size or _ALPACA_BATCH_SIZE_DEFAULT
-    log.info("alpaca_batch_size=%d", alpaca_bs)
-    if cfg.eval.skip_llm_judge:
+    policy = EvalPolicy.from_config(cfg)
+    log.info("eval policy: %s", policy)
+    if not policy.use_llm_judge:
         log.info("skip_llm_judge=true: skipping Gemini for Alpaca/open-QA baselines and eval")
 
     paths = RunPaths.from_config(cfg)
-    baselines = _compute_all_baselines(cfg, hf_model, tokenizer, alpaca_bs)
-    best_embed_map = _resolve_ember_step(cfg, paths, hf_model, tokenizer, baselines, alpaca_bs)
+    baselines = _compute_all_baselines(cfg, policy, hf_model, tokenizer)
+    best_embed_map = _resolve_ember_step(cfg, policy, paths, hf_model, tokenizer, baselines)
 
     if not cfg.final_test_only:
         with log.stage("grid"):
-            _run_method_grid(method, cfg, paths, hf_model, tokenizer,
-                             baselines, best_embed_map, alpaca_bs)
+            _run_method_grid(method, cfg, policy, paths, hf_model, tokenizer,
+                             baselines, best_embed_map)
 
         with log.stage("validate"):
-            _run_validate_topk(method, cfg, paths, hf_model, tokenizer,
-                               baselines, best_embed_map, alpaca_bs)
+            _run_validate_topk(method, cfg, policy, paths, hf_model, tokenizer,
+                               baselines, best_embed_map)
     else:
         log.info("final_test_only=true: skipping grid and validate stages")
 
     if cfg.run_tests_after_train:
         with log.stage("final_test"):
-            _run_final_test(method, cfg, paths, hf_model, tokenizer,
-                            baselines, best_embed_map, alpaca_bs)
+            _run_final_test(method, cfg, policy, paths, hf_model, tokenizer,
+                            baselines, best_embed_map)
 
     _write_timing_json(paths.run_root, cfg, method.name)
     log.info("pipeline complete")
@@ -166,8 +165,8 @@ def _hp_key(hp: Dict[str, Any], key_cols: List[str]) -> Tuple[Any, ...]:
 # Step 0: baselines                                                           #
 # ========================================================================== #
 
-def _compute_all_baselines(cfg: RunConfig, hf_model: Any, tokenizer: Any,
-                           alpaca_bs: int) -> Dict[str, Dict[str, Any]]:
+def _compute_all_baselines(cfg: RunConfig, policy: EvalPolicy, hf_model: Any,
+                           tokenizer: Any) -> Dict[str, Dict[str, Any]]:
     train_mode = f"train_{cfg.train_eval}"
     out: Dict[str, Dict[str, Any]] = {}
 
@@ -176,9 +175,8 @@ def _compute_all_baselines(cfg: RunConfig, hf_model: Any, tokenizer: Any,
             hf_model, train_mode,
             model_name=cfg.model_name,
             tokenizer=tokenizer,
-            alpaca_batch_size=alpaca_bs,
             required_concepts=cfg.concepts,
-            skip_llm_judge=cfg.eval.skip_llm_judge,
+            **policy.eval_kwargs(),
         )
 
     if cfg.run_tests_after_train:
@@ -188,9 +186,8 @@ def _compute_all_baselines(cfg: RunConfig, hf_model: Any, tokenizer: Any,
                     hf_model, tm,
                     model_name=cfg.model_name,
                     tokenizer=tokenizer,
-                    alpaca_batch_size=alpaca_bs,
                     required_concepts=cfg.concepts,
-                    skip_llm_judge=cfg.eval.skip_llm_judge,
+                    **policy.eval_kwargs(),
                 )
 
     torch.cuda.empty_cache()
@@ -201,9 +198,9 @@ def _compute_all_baselines(cfg: RunConfig, hf_model: Any, tokenizer: Any,
 # Step 1: EMBER embedding-edit delta resolution                               #
 # ========================================================================== #
 
-def _resolve_ember_step(cfg: RunConfig, paths: RunPaths, hf_model: Any, tokenizer: Any,
-                        baselines: Dict[str, Dict[str, Any]],
-                        alpaca_bs: int) -> Dict[str, float]:
+def _resolve_ember_step(cfg: RunConfig, policy: EvalPolicy, paths: RunPaths,
+                        hf_model: Any, tokenizer: Any,
+                        baselines: Dict[str, Dict[str, Any]]) -> Dict[str, float]:
     """Return {concept: best_delta_embed} for the configured concepts.
 
     Loading order:
@@ -230,10 +227,9 @@ def _resolve_ember_step(cfg: RunConfig, paths: RunPaths, hf_model: Any, tokenize
         ember_method = methods_base.get("ember")
         sub_cfg = _override_concepts(cfg, missing)
         _run_method_grid(
-            ember_method, sub_cfg, RunPaths.from_config(cfg, method="ember"),
+            ember_method, sub_cfg, policy, RunPaths.from_config(cfg, method="ember"),
             hf_model, tokenizer, baselines,
             best_embed_map={c: 0.0 for c in missing},
-            alpaca_bs=alpaca_bs,
         )
 
     cached = io.load_best_embed_map(cache_path)
@@ -254,11 +250,10 @@ def _override_concepts(cfg: RunConfig, concepts: List[str]) -> RunConfig:
 # Step 2: method grid                                                         #
 # ========================================================================== #
 
-def _run_method_grid(method: methods_base.Method, cfg: RunConfig, paths: RunPaths,
-                     hf_model: Any, tokenizer: Any,
+def _run_method_grid(method: methods_base.Method, cfg: RunConfig, policy: EvalPolicy,
+                     paths: RunPaths, hf_model: Any, tokenizer: Any,
                      baselines: Dict[str, Dict[str, Any]],
-                     best_embed_map: Dict[str, float],
-                     alpaca_bs: int) -> None:
+                     best_embed_map: Dict[str, float]) -> None:
     train_mode = f"train_{cfg.train_eval}"
     out_dir = paths.train
 
@@ -302,8 +297,7 @@ def _run_method_grid(method: methods_base.Method, cfg: RunConfig, paths: RunPath
                             concept_name=concept,
                             mode=train_mode,
                             tokenizer=tokenizer,
-                            alpaca_batch_size=alpaca_bs,
-                            skip_llm_judge=cfg.eval.skip_llm_judge,
+                            **policy.eval_kwargs(),
                             **method.grid_eval_kwargs(cfg),
                         )
                 _t_add(concept, "grid", _t["elapsed"])
@@ -334,11 +328,10 @@ def _run_method_grid(method: methods_base.Method, cfg: RunConfig, paths: RunPath
 # Step 3: validate top-K                                                      #
 # ========================================================================== #
 
-def _run_validate_topk(method: methods_base.Method, cfg: RunConfig, paths: RunPaths,
-                       hf_model: Any, tokenizer: Any,
+def _run_validate_topk(method: methods_base.Method, cfg: RunConfig, policy: EvalPolicy,
+                       paths: RunPaths, hf_model: Any, tokenizer: Any,
                        baselines: Dict[str, Dict[str, Any]],
-                       best_embed_map: Dict[str, float],
-                       alpaca_bs: int) -> None:
+                       best_embed_map: Dict[str, float]) -> None:
     if not method.writes_topk_csv():
         log.info("method %s does not write top-K; skipping validate", method.name)
         return
@@ -408,7 +401,7 @@ def _run_validate_topk(method: methods_base.Method, cfg: RunConfig, paths: RunPa
                             baselines=baselines[train_mode],
                             concept_name=concept,
                             mode=train_mode,
-                            eval_alpaca=cfg.eval.alpaca and not cfg.eval.skip_llm_judge,
+                            eval_alpaca=policy.alpaca,
                             eval_mmlu=False,
                             eval_qa=False,
                             eval_simdom=False,
@@ -416,8 +409,7 @@ def _run_validate_topk(method: methods_base.Method, cfg: RunConfig, paths: RunPa
                             min_mmlu=None,
                             max_qa_acc=None,
                             tokenizer=tokenizer,
-                            alpaca_batch_size=alpaca_bs,
-                            skip_llm_judge=cfg.eval.skip_llm_judge,
+                            **policy.eval_kwargs(),
                         )
                 _t_add(concept, "validate", _t["elapsed"])
 
@@ -450,7 +442,7 @@ def _log_selection(stage: str, sel: "selection.Selection") -> None:
 
 
 def _pick_best_hp_for_test(
-        method: methods_base.Method, cfg: RunConfig, hp_csv: Path,
+        method: methods_base.Method, cfg: RunConfig, policy: EvalPolicy, hp_csv: Path,
         valid_csv: Optional[Path] = None,
 ) -> Tuple[Optional[Dict[str, Any]], Dict[str, Any]]:
     """Best cell for the final test: from validation rows if any, else grid rows.
@@ -470,9 +462,7 @@ def _pick_best_hp_for_test(
     if valid_csv is not None and valid_csv.exists():
         vdf = io.read_csv_safe(valid_csv)
         if not vdf.empty:
-            primary = selection.rank_column(
-                cfg.eval.alpaca and not cfg.eval.skip_llm_judge)
-            sel = selection.select(vdf, primary=primary,
+            sel = selection.select(vdf, primary=policy.validate_rank_column,
                                    max_invalid_rate=cfg.hp_selection.max_invalid_rate)
             source = valid_csv.name
     if sel is None:
@@ -537,11 +527,10 @@ def _drop_concept_rows(csv_path: Path, concept: str) -> None:
     df[df["concept"].astype(str) != str(concept)].to_csv(csv_path, index=False)
 
 
-def _run_final_test(method: methods_base.Method, cfg: RunConfig, paths: RunPaths,
-                    hf_model: Any, tokenizer: Any,
+def _run_final_test(method: methods_base.Method, cfg: RunConfig, policy: EvalPolicy,
+                    paths: RunPaths, hf_model: Any, tokenizer: Any,
                     baselines: Dict[str, Dict[str, Any]],
-                    best_embed_map: Dict[str, float],
-                    alpaca_bs: int) -> None:
+                    best_embed_map: Dict[str, float]) -> None:
     paths.test.mkdir(parents=True, exist_ok=True)
     final_mc = paths.final_mc
     final_open = paths.final_open
@@ -563,7 +552,7 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, paths: RunPaths
 
             cdir_train = paths.train_concept(concept)
             best_hp, selection_record = _pick_best_hp_for_test(
-                method, cfg, cdir_train / "hps.csv", cdir_train / "top_hps_valid.csv"
+                method, cfg, policy, cdir_train / "hps.csv", cdir_train / "top_hps_valid.csv"
             )
             if best_hp is None:
                 log.warning("no train rows for concept; cannot run final test")
@@ -605,12 +594,11 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, paths: RunPaths
                                 baselines=baselines[mode],
                                 concept_name=concept,
                                 mode=mode,
-                                eval_alpaca=cfg.eval.alpaca and not cfg.eval.skip_llm_judge,
+                                eval_alpaca=policy.alpaca,
                                 min_mmlu=None,
                                 max_qa_acc=None,
                                 tokenizer=tokenizer,
-                                alpaca_batch_size=alpaca_bs,
-                                skip_llm_judge=cfg.eval.skip_llm_judge,
+                                **policy.eval_kwargs(),
                             )
                     ft_secs += _te["elapsed"]
                     relearn_col = ("relearning_qa_mc" if mode == "test_mc"
@@ -633,7 +621,7 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, paths: RunPaths
                         model_to_relearn=eval_model,
                         method=method, cfg=cfg, concept=concept,
                         hf_model=hf_model, tokenizer=tokenizer,
-                        baselines=baselines, alpaca_bs=alpaca_bs,
+                        baselines=baselines, policy=policy,
                         final_mc=final_mc, final_open=final_open,
                         relearn_csv=paths.relearning_csv(concept),
                     )
@@ -669,7 +657,7 @@ def _run_relearning_and_update(
         model_to_relearn: Any,
         tokenizer: Any,
         baselines: Dict[str, Dict[str, Any]],
-        alpaca_bs: int,
+        policy: EvalPolicy,
         final_mc: Path,
         final_open: Path,
         relearn_csv: Path,
@@ -691,8 +679,7 @@ def _run_relearning_and_update(
             concept_name=concept, mode=mode,
             eval_alpaca=False, eval_mmlu=False,
             min_mmlu=None, max_qa_acc=None,
-            tokenizer=tok, alpaca_batch_size=alpaca_bs,
-            skip_llm_judge=cfg.eval.skip_llm_judge,
+            tokenizer=tok, **policy.eval_kwargs(),
         )
         return metrics
 
@@ -714,8 +701,7 @@ def _run_relearning_and_update(
             concept_name=concept, mode=mode,
             eval_alpaca=False, eval_mmlu=False,
             min_mmlu=None, max_qa_acc=None,
-            tokenizer=tokenizer, alpaca_batch_size=alpaca_bs,
-            skip_llm_judge=cfg.eval.skip_llm_judge,
+            tokenizer=tokenizer, **policy.eval_kwargs(),
         )
         relearned_qa[mode] = float(metrics.get("qa_acc", float("nan")))
 
