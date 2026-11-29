@@ -51,8 +51,6 @@ data/wmdp/*/
 
 tmp
 
-experiments/crisp_features/*/
-
 outputs/
 
 # Backups written by prepare_* scripts (--backup)

@@ -138,55 +138,6 @@ def _resolve_sae_cache(model_name: str, configured: str) -> str:
     return configured
 
 
-def _dump_crisp_features(
-        crisp: Any,
-        *,
-        model_name: str,
-        concept: str,
-        k_features: int,
-        layer_range: Tuple[int, int, int],
-        layers: List[int],
-) -> Path:
-    """Write the salient SAE indices CRISP will unlearn for this concept/range."""
-    lo, hi, _step = layer_range
-    model_dir = model_name.replace("/", "_")
-    concept_slug = concept.replace("/", "_").replace(" ", "_")
-    out_dir = ROOT_DIR / "experiments" / "crisp_features" / model_dir
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / f"{concept_slug}_layers_{lo}_to_{hi}.json"
-
-    layer_payload: Dict[str, List[Dict[str, Any]]] = {}
-    for layer in layers:
-        layer_feats = crisp.features_dict.get(layer)
-        if layer_feats is None:
-            continue
-        selected = layer_feats.topk_filtered(k_features, crisp.config.model_name)
-        layer_payload[str(layer)] = [
-            {
-                "index": int(feat.index),
-                "freq_diff": None if feat.freq_diff is None else int(feat.freq_diff),
-                "target_acts_relative": (
-                    None if feat.target_acts_relative is None
-                    else float(feat.target_acts_relative)
-                ),
-            }
-            for feat in selected
-        ]
-
-    payload = {
-        "model_name": model_name,
-        "concept": concept,
-        "k_features": int(k_features),
-        "layer_lo": int(lo),
-        "layer_hi": int(hi),
-        "layer_step": int(layer_range[2]),
-        "layers": layer_payload,
-    }
-    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    log.info("CRISP: wrote concept features -> %s", out_path)
-    return out_path
-
-
 def _cap_text_len(texts: List[str], truncate_len: int) -> Tuple[List[str], int]:
     """Cut texts to ``truncate_len`` characters. 0 leaves them unchanged."""
     if not truncate_len or truncate_len <= 0:
@@ -378,14 +329,6 @@ class CRISPMethod(Method):
             self._crisp.process_multi_texts_batch(
                 text_target=self._forget, text_benign=self._retain,
                 data_config=None, batch_size=common.method_cfg.batch_size,
-            )
-            _dump_crisp_features(
-                self._crisp,
-                model_name=common.model_name,
-                concept=concept,
-                k_features=max(int(k) for k in common.method_cfg.k_features_grid),
-                layer_range=layer_range,
-                layers=layers,
             )
             self._concept_for_crisp = concept
             self._range_for_crisp = layer_range
