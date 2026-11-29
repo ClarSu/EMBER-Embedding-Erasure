@@ -51,6 +51,10 @@ import argparse
 import sys
 from pathlib import Path
 
+from ember.env import load_env
+
+load_env()  # before any torch / transformers / huggingface_hub import; see ember/env.py
+
 from ember.frozen_snmf.config import load_score_config
 from ember.frozen_snmf.run import ROOT_DIR, score_dictionary
 

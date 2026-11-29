@@ -23,14 +23,16 @@ if str(ROOT_DIR) not in sys.path:
 
 os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
 
+from ember.env import load_env
+
+load_env()  # before any torch / transformers / huggingface_hub import; see ember/env.py
+
 from ember.erasure import log
 from ember.erasure.config import parse_args
 from ember.erasure import pipeline
 
 
 def main() -> None:
-    from dotenv import load_dotenv
-    load_dotenv()
     cfg = parse_args()
     log.configure()
     if cfg.features_source == "hf":
