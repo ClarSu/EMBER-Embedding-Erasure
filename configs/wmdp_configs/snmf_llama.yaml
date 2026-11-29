@@ -2,8 +2,8 @@
 #
 # Prereqs:
 #   - WMDP data in data/ (scripts/prepare_wmdp_concepts_for_ember.py --apply)
-#   - MLP features under mf_outputs/ for each concept:
-#       RUNNER=scripts/run_wmdp_train_mf_features.sh \
+#   - MLP features under mf_outputs/ for each concept. Training and
+#     interpretation are the `features` rows of:
 #       MANIFEST=configs/wmdp_configs/jobs.manifest.train_mf_features.tsv \
 #         sbatch --array=0-3 --mem=80G --cpus-per-task=16 scripts/slurm/ember_array.slurm
 #

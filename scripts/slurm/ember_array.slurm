@@ -6,10 +6,9 @@
 #
 # Environment (sbatch forwards the submitting shell's environment):
 #   MANIFEST         required. jobs.manifest*.tsv, absolute or relative to EMBER_ROOT.
-#   RUNNER           runner script, relative to EMBER_ROOT. Default scripts/run_manifest.sh
-#                    (erasure and reproduce manifests; see its header for the format).
-#                    Feature training: scripts/run_wmdp_train_mf_features.sh with a
-#                    *train_mf_features.tsv manifest.
+#   RUNNER           runner script, relative to EMBER_ROOT. Default scripts/run_manifest.sh,
+#                    which runs every manifest kind (erasure, reproduce, feature
+#                    training); see its header for the format.
 #   EMBER_ROOT       repository checkout. Defaults to the sbatch submit directory.
 #   CONDA_ENV        conda env name or prefix to activate (default: see ember_runner_env.sh).
 #   CONDA_HOME       conda install prefix (default: see ember_runner_env.sh).

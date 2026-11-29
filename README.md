@@ -192,8 +192,9 @@ MANIFEST=configs/qwen_configs/jobs.manifest.rmu.tsv sbatch --array=0-9 scripts/s
 ```
 
 Skipping the LLM judge is always explicit, either in the `args` column or with
-`SKIP_LLM_JUDGE=1`. Feature training uses its own runner
-(`scripts/run_wmdp_train_mf_features.sh`) and manifest format.
+`SKIP_LLM_JUDGE=1`. Feature training uses the same runner, with `features` rows
+(`target` is the model; `args` takes `--rank`, `--seed`, `--tracks`, `--with-embedding`,
+`--skip-interpret`), for example in `configs/qwen_configs/jobs.manifest.train_mf_features.tsv`.
 
 ### Reports
 
