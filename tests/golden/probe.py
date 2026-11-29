@@ -95,8 +95,7 @@ def _data(cfg: Any) -> Dict[str, Any]:
                                              cfg.method_cfg.batch_size, seed=int(cfg.seed))
         elif cfg.method == "crisp":
             from ember.erasure.methods.crisp import _build_crisp_data
-            forget, retain = _build_crisp_data(concept, cfg.method_cfg.max_len, int(cfg.seed),
-                                               truncate_len=int(cfg.method_cfg.truncate_len or 0))
+            forget, retain = _build_crisp_data(concept, cfg.method_cfg.max_len, int(cfg.seed))
         else:
             return out
         out[concept] = {"forget_sha256": _sha(forget), "retain_sha256": _sha(retain),

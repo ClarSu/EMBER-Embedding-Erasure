@@ -118,12 +118,12 @@ method (for example `crisp:`). Each method defines its section in
 method's section, is an error that suggests the closest valid key. A config can start
 from another with `extends:` (a path relative to the file, or a list of paths). Nested
 sections merge key by key; lists and scalars replace. Variants are short overlays, for
-example `configs/crisp_qwen_down_wmdp_short.yaml`:
+example `configs/wmdp_configs/crisp_llama.yaml`:
 
 ```yaml
-extends: crisp_qwen_down.yaml
+extends: ../crisp_llama.yaml
 crisp:
-  truncate_len: 200
+  lora_batch_size: 4
 ```
 
 **Modes**: `--train-eval {mc,open}` selects the question format that drives the grid
