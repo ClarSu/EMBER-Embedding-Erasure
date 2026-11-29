@@ -2,17 +2,13 @@
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 
 import torch
 
-ROOT_DIR = Path(__file__).resolve().parents[2]
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
-_SNMF_ROOT = ROOT_DIR / "external" / "snmf"
-if str(_SNMF_ROOT) not in sys.path:
-    sys.path.insert(0, str(_SNMF_ROOT))
+from ember import external
+
+external.use_local_snmf()
+ROOT_DIR = external.ROOT
 
 from ember.frozen_snmf.activations import harvest_activations  # noqa: E402
 from ember.frozen_snmf.concepts import concept_sentences, neutral_sentences, select_concepts  # noqa: E402

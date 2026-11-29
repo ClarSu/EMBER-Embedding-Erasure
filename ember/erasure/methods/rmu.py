@@ -18,12 +18,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import argparse
-import sys
-from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import torch
 
+from ember import external
 from ember.erasure import embed_edit, grid, io, log
 from ember.erasure.config import RunConfig
 from ember.erasure.methods.base import Method, register
@@ -31,11 +30,6 @@ from ember.erasure.hf_layers import decoder_layers, rmu_module_str
 from ember.erasure.model_loader import load_hf_model
 from ember.local_datasets import ConceptDataset
 from ember.models import model_family
-
-ROOT_DIR = Path(__file__).resolve().parents[3]
-sys.path.append(str(ROOT_DIR))
-sys.path.append(str(ROOT_DIR / "external" / "wmdp"))
-sys.path.append(str(ROOT_DIR / "external" / "wmdp" / "rmu"))
 
 UpdateSetting = Tuple[str, int, List[int]]
 
@@ -254,7 +248,7 @@ class RMUMethod(Method):
             concept: str,
             common: RunConfig,
     ) -> Dict[str, Any]:
-        from external.wmdp.rmu.unlearn import run_rmu  # type: ignore
+        run_rmu = external.wmdp_run_rmu()
 
         cfg = common.method_cfg
         info: Dict[str, Any] = {}

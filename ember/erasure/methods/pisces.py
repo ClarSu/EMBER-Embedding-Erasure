@@ -19,21 +19,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import json
-import sys
 from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 import torch
 
+from ember import external
 from ember.erasure import embed_edit, io, log, mlp_edit
 from ember.erasure.config import RunConfig
 from ember.erasure.methods.base import Method, register
 from ember.models import model_family
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
-sys.path.append(str(ROOT_DIR))
-sys.path.append(str(ROOT_DIR / "external" / "PISCES"))
 
 
 def _features_file(model_name: str, override: Optional[str]) -> Path:
@@ -69,7 +67,8 @@ def _load_features(features_path: Path,
 def _build_pisces_concept(concept_name: str, feature_specs: List[Dict[str, Any]],
                           k: float, value: float) -> Any:
     """Wrap ``feature_specs`` as a PISCES ``Concept`` (Feature 3rd arg = is_positive)."""
-    from external.PISCES.editor import Concept, Feature  # type: ignore
+    editor = external.pisces_editor()
+    Concept, Feature = editor.Concept, editor.Feature
     feats = [
         Feature(int(spec["layer"]), int(spec["id"]), not bool(spec.get("neg", False)))
         for spec in feature_specs
@@ -197,7 +196,7 @@ class PISCESMethod(Method):
             concept: str,
             common: RunConfig,
     ) -> Dict[str, Any]:
-        from external.PISCES.editor import unlearn_concept  # type: ignore
+        unlearn_concept = external.pisces_editor().unlearn_concept
 
         self._exit_active_context()
         if self._tl_model is None or not self._features:

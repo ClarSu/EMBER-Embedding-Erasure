@@ -24,12 +24,12 @@ from dataclasses import dataclass, field
 
 import json
 import os
-import sys
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import torch
 
+from ember import external
 from ember.erasure import embed_edit, io, log
 from ember.erasure.config import RunConfig
 from ember.erasure import grid
@@ -38,9 +38,6 @@ from ember.local_datasets import ConceptDataset
 from ember.models import get_spec, model_family
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
-sys.path.append(str(ROOT_DIR))
-sys.path.append(str(ROOT_DIR / "external" / "CRISP"))
-sys.path.append(str(ROOT_DIR / "external" / "CRISP" / "crisp"))
 
 COHER_PROMPTS_PATH = ROOT_DIR / "data" / "coherency_prompts.json"
 
@@ -105,7 +102,7 @@ def _load_coherency_prompts(concept_name: str) -> List[str]:
 def _download_saes_once(model_name: str, layer_ranges: List[Tuple[int, int, int]],
                         sae_cache: str) -> None:
     """Fetch any missing SAE checkpoints to ``external/CRISP/crisp/<sae_cache>/``."""
-    from external.CRISP.crisp.sae import JumpReLUSAE, QwenScopeTopkSae, TopkSae  # type: ignore
+    JumpReLUSAE, QwenScopeTopkSae, TopkSae = external.crisp_sae_classes()
 
     all_layers = sorted({L for (lo, hi, st) in layer_ranges
                          for L in range(lo, hi + 1, st)})
@@ -341,8 +338,9 @@ class CRISPMethod(Method):
             concept: str,
             common: RunConfig,
     ) -> Dict[str, Any]:
-        from external.CRISP.crisp.crisp import CRISP, CRISPConfig  # type: ignore
-        from external.CRISP.crisp.unlearn import unlearn_lora, UnlearnConfig  # type: ignore
+        api = external.crisp()
+        CRISP, CRISPConfig = api.CRISP, api.CRISPConfig
+        unlearn_lora, UnlearnConfig = api.unlearn_lora, api.UnlearnConfig
 
         layer_range = (int(hp["layer_lo"]), int(hp["layer_hi"]), int(hp["layer_step"]))
         layers = list(range(layer_range[0], layer_range[1] + 1, layer_range[2]))
