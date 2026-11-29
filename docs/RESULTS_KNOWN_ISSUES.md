@@ -1,10 +1,12 @@
 # Known issues in stored results
 
+> The stored results described here were moved on 2026-11-29 to `/home/morg/students/rashkovits/EMBER-archive/2026-11-29/` (see the README there). Paths below are relative to that folder.
+
 Problems found in results that are already stored, and the evaluation questions that are still open.
 Each entry gives what happened, which results it affects, and its status.
 Nothing listed here has been re-run yet.
 
-Paths are relative to the repo root. `results/` and `unlearned_checkpoints/` are gitignored, so they exist only where the runs were made.
+`results/` and `unlearned_checkpoints/` were never in git; they exist only in the archive above.
 
 ## 1. CRISP Llama wmdp-cyber trained on the wrong retain corpus
 
