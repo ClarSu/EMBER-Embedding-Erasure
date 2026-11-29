@@ -42,11 +42,19 @@ def run_config_paths() -> List[str]:
         d = yaml.safe_load(Path(f).read_text()) or {}
         if isinstance(d, dict) and ("method" in d or "extends" in d):
             out.append(str(Path(f).relative_to(ROOT)))
+    from ember.reproduce import cells
+    out += [f"{REPRODUCE_PREFIX}{method}/{model}/{concept}" for method, model, concept in cells()]
     return out
 
 
+REPRODUCE_PREFIX = "reproduce:"
+
+
 def fixture_path(config_path: str) -> Path:
-    return FIXTURE_DIR / (config_path.replace("/", "__").removesuffix(".yaml") + ".json")
+    name = config_path.removeprefix(REPRODUCE_PREFIX).replace(" ", "_").lower() \
+        if config_path.startswith(REPRODUCE_PREFIX) else config_path
+    prefix = "reproduce__" if config_path.startswith(REPRODUCE_PREFIX) else ""
+    return FIXTURE_DIR / (prefix + name.replace("/", "__").removesuffix(".yaml") + ".json")
 
 
 def _jsonable(x: Any) -> Any:
@@ -108,7 +116,12 @@ def observe(config_path: str) -> Dict[str, Any]:
     from ember.erasure.methods.base import get
     from ember.erasure.pipeline import _hp_key
 
-    cfg = load_yaml(ROOT / config_path)
+    if config_path.startswith(REPRODUCE_PREFIX):
+        from ember.reproduce import resolve
+        method, model, concept = config_path.removeprefix(REPRODUCE_PREFIX).split("/", 2)
+        cfg = resolve(f"{method}/{model}", concept)
+    else:
+        cfg = load_yaml(ROOT / config_path)
     if not cfg.concepts:
         cfg.concepts = [REFERENCE_CONCEPT]
     cfg.validate()

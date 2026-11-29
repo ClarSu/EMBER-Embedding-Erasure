@@ -2,7 +2,7 @@
 """Compare reproduced checkpoint scores against optimal reference YAML.
 
 Reads:
-  - configs/reproduce_optimal_configs/optimal_unlearning_hyperparams.yaml
+  - configs/reproduce/selected_hyperparameters.yaml
   - unlearned_checkpoints/**/evaluation/evaluation_summary.json
 
 Writes:
@@ -66,7 +66,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--optimal-yaml",
         type=Path,
-        default=Path("configs/reproduce_optimal_configs/optimal_unlearning_hyperparams.yaml"),
+        default=Path("configs/reproduce/selected_hyperparameters.yaml"),
         help="Reference YAML with expected hyperparameters/evaluation.",
     )
     p.add_argument(
