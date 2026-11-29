@@ -27,6 +27,9 @@ data/baselines/
 data/baseline_samples/
 data/mmlu_cache.json
 
+# ELM consistency (fluency) continuations, generated on a GPU and cached per model/concept/seed
+/data/elm_consistency/
+
 # Gemini usage telemetry (generated at runtime)
 gemini_usage_log.jsonl
 
