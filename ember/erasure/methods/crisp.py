@@ -32,7 +32,7 @@ from ember.erasure import embed_edit, io, log
 from ember.erasure.config import RunConfig
 from ember.erasure.hf_layers import is_qwen
 from ember.erasure.methods.base import Method, register
-from ember.local_datasets import ConceptDataset, resolve_neutral_path
+from ember.local_datasets import ConceptDataset
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 sys.path.append(str(ROOT_DIR))
@@ -231,13 +231,9 @@ def _build_crisp_data(
         max_len: int,
         seed: int,
         *,
-        neutral_path: str,
         truncate_len: int = 0,
 ):
-    data = ConceptDataset(
-        concept_name,
-        neutral_path=resolve_neutral_path(neutral_path),
-    ).as_forget_retain(seed=seed)
+    data = ConceptDataset(concept_name).as_forget_retain(seed=seed)
     forget, retain = data["forget"], data["retain"]
     forget, n_forget = _cap_text_len(forget, truncate_len)
     retain, n_retain = _cap_text_len(retain, truncate_len)
@@ -307,10 +303,8 @@ class CRISPMethod(Method):
         truncate_len = int(getattr(common.crisp, "truncate_len", 0) or 0)
         self._forget, self._retain = _build_crisp_data(
             concept, max_len, int(common.seed),
-            neutral_path=common.neutral_path,
             truncate_len=truncate_len,
         )
-        log.info("CRISP: retain corpus -> %s", resolve_neutral_path(common.neutral_path))
         self._coher = _load_coherency_prompts(concept)
 
     def on_concept_end(self, hf_model: Any, concept: str,

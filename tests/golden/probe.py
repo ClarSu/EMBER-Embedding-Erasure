@@ -84,12 +84,10 @@ def _data(cfg: Any) -> Dict[str, Any]:
         if cfg.method == "rmu":
             from ember.erasure.methods.rmu import _build_rmu_data
             forget, retain = _build_rmu_data(concept, cfg.rmu.min_len, cfg.rmu.max_len,
-                                             cfg.rmu.batch_size, seed=int(cfg.seed),
-                                             neutral_path=cfg.neutral_path)
+                                             cfg.rmu.batch_size, seed=int(cfg.seed))
         elif cfg.method == "crisp":
             from ember.erasure.methods.crisp import _build_crisp_data
             forget, retain = _build_crisp_data(concept, cfg.crisp.max_len, int(cfg.seed),
-                                               neutral_path=cfg.neutral_path,
                                                truncate_len=int(cfg.crisp.truncate_len or 0))
         else:
             return out

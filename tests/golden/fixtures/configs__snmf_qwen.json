@@ -3394,7 +3394,6 @@
   },
   "method": "snmf",
   "model_name": "Qwen/Qwen3.5-2B",
-  "neutral_path": "data/neutral_sentences.json",
   "overwrite": false,
   "pisces": {
    "dtype": "bf16",

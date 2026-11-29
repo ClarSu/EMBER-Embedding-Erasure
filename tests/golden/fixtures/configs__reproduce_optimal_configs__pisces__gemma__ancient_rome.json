@@ -202,7 +202,6 @@
   },
   "method": "pisces",
   "model_name": "google/gemma-2-2b-it",
-  "neutral_path": "data/neutral_sentences.json",
   "overwrite": false,
   "pisces": {
    "dtype": "bf16",

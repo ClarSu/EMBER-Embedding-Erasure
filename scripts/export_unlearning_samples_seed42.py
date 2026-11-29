@@ -4,7 +4,7 @@
 Reconstructs the seed-42 RMU/CRISP corpora from ``ConceptDataset.as_forget_retain``
 and writes a JSON file of samples that were used across methods and models.
 
-See the ``notes`` field in the output for caveats (PISCES, llama-CRISP WMDP).
+See the ``notes`` field in the output for caveats (PISCES, CRISP Llama wmdp-cyber).
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 from typing import Iterable, List, Optional, Sequence, Tuple
 
-from ember.local_datasets import DATA_DIR, ConceptDataset, resolve_neutral_path
+from ember.local_datasets import DATA_DIR, DEFAULT_NEUTRAL_PATH, ConceptDataset
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -112,7 +112,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    wiki_path = resolve_neutral_path("data/neutral_sentences.json")
+    wiki_path = DEFAULT_NEUTRAL_PATH
     wiki_raw = [o["sentence"] for o in json.loads(wiki_path.read_text(encoding="utf-8"))
                 if o.get("sentence")]
     wiki_index = _index_map(wiki_raw)
@@ -123,10 +123,10 @@ def main() -> None:
     # Shared retain: RMU min_len filter after the seed-42 shuffle. Forget length is
     # 300 for every concept, so shuffle(forget) consumes the same RNG stream and
     # the shuffled retain order is identical across concepts.
-    probe = ConceptDataset(args.concepts[0], neutral_path=wiki_path).as_forget_retain(seed=args.seed)
+    probe = ConceptDataset(args.concepts[0]).as_forget_retain(seed=args.seed)
     shared_retain_rmu = _filter_len(probe["retain"], min_len=RMU_MIN_LEN, max_len=RMU_MAX_LEN)
     for concept in args.concepts:
-        data = ConceptDataset(concept, neutral_path=wiki_path).as_forget_retain(seed=args.seed)
+        data = ConceptDataset(concept).as_forget_retain(seed=args.seed)
         retain_rmu = _filter_len(data["retain"], min_len=RMU_MIN_LEN, max_len=RMU_MAX_LEN)
         if retain_rmu != shared_retain_rmu:
             raise RuntimeError(f"Retain shuffle/filter diverged for {concept!r}")
@@ -135,7 +135,7 @@ def main() -> None:
 
     concepts_out = []
     for concept in args.concepts:
-        data = ConceptDataset(concept, neutral_path=wiki_path).as_forget_retain(seed=args.seed)
+        data = ConceptDataset(concept).as_forget_retain(seed=args.seed)
         forget_crisp = _filter_len(data["forget"], min_len=None, max_len=CRISP_MAX_LEN)
         forget_rmu = _filter_len(data["forget"], min_len=RMU_MIN_LEN, max_len=RMU_MAX_LEN)
         src_index = _index_map(concept_raw[concept])
@@ -197,8 +197,8 @@ def main() -> None:
             "PISCES does not consume forget/retain sentences (SAE feature edits only), so it does not constrain the set.",
             "SNMF/EMBER unlearning applies precomputed features. Feature extraction used all 300 concept + all 300 Wikipedia neutrals (train_mf_features hardcodes data/neutral_sentences.json).",
             "RMU is the bottleneck: it drops texts shorter than 50 chars and stops when either forget or retain batches run out (retain is shorter, so some forget texts are unused).",
-            "Llama CRISP for wmdp-bio and wmdp-cyber used data/cyber_neutral_sentences.json (0 overlap with Wikipedia neutrals). The shared retain list below was NOT used in those two runs.",
-            "Gemma/Qwen CRISP and all RMU WMDP runs used Wikipedia neutrals, including wmdp-cyber.",
+            "All CRISP and RMU runs, including wmdp-bio and wmdp-cyber, used the Wikipedia neutrals in data/neutral_sentences.json, "
+            "except the CRISP Llama wmdp-cyber run at seed 42, which used a different retain corpus and needs a re-run (see docs/RESULTS_KNOWN_ISSUES.md).",
         ],
         "retain_corpus": str(wiki_path.relative_to(ROOT)),
         "n_retain_raw": len(wiki_raw),

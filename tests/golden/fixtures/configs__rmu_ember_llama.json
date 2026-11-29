@@ -2383,7 +2383,6 @@
   },
   "method": "rmu",
   "model_name": "meta-llama/Llama-3.1-8B-Instruct",
-  "neutral_path": "data/neutral_sentences.json",
   "overwrite": false,
   "pisces": {
    "dtype": "bf16",

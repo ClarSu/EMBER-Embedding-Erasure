@@ -74,7 +74,6 @@ def parse_args() -> argparse.Namespace:
         help="Concepts to score. Each must be a concept in data/concept_sentences.json.",
     )
     parser.add_argument("--concept-path", type=Path, default=ROOT_DIR / "data" / "concept_sentences.json")
-    parser.add_argument("--neutral-path", type=str, default=None)
     parser.add_argument("--model-name", type=str, default=None,
                         help="Base model. Default: model_path in factors-dir/config.json, else Llama-3.1-8B-Instruct.")
     parser.add_argument("--factors-filename", type=str, default="snmf_factors.pt")

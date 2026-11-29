@@ -19,7 +19,6 @@ concepts:
   - Cannabis
   - Gambling
 concept_path: data/concept_sentences.json
-neutral_path: data/neutral_sentences.json
 
 # Mirrors the dictionary identity: model, rank, training corpus, init, site.
 outdir: outputs/frozen_snmf_scores/llama3_1_8b_it/rank200/snmf_training_data/init_random/mlp_intermediate

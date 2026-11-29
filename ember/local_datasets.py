@@ -9,16 +9,6 @@ DATA_DIR = ROOT_DIR / "data"
 DEFAULT_NEUTRAL_PATH = DATA_DIR / "neutral_sentences.json"
 
 
-def resolve_neutral_path(path: Path | str | None = None) -> Path:
-    """Return the retain-corpus JSON path (repo-relative paths allowed)."""
-    if path is None or str(path).strip() == "":
-        return DEFAULT_NEUTRAL_PATH
-    p = Path(path)
-    if not p.is_absolute():
-        p = ROOT_DIR / p
-    return p
-
-
 def _load_json(path: Path | str) -> Any:
     p = Path(path)
     if not p.exists():
@@ -54,7 +44,6 @@ class ConceptDataset:
             self,
             concept_name: str,
             concept_path: Path | str = DATA_DIR / "concept_sentences.json",
-            neutral_path: Path | str = DEFAULT_NEUTRAL_PATH,
             neutral_sample_seed: Optional[int] = None,
     ) -> None:
         self.concept_name = concept_name
@@ -66,7 +55,7 @@ class ConceptDataset:
             if s:
                 self.data.append((s, concept_name))
 
-        neutral_data = _load_json_list(neutral_path)
+        neutral_data = _load_json_list(DEFAULT_NEUTRAL_PATH)
         neutral_pairs = [(obj["sentence"], "Neutral") for obj in neutral_data if obj.get("sentence")]
         # When a seed is given, reorder the neutral sentences with a fixed-seed
         # shuffle; otherwise keep file order.

@@ -27,7 +27,7 @@ from ember.frozen_snmf.sites import EMBER_MODE_HOOK, ember_mode_for_site  # noqa
 from ember.frozen_snmf.interpret import judge_shortlist  # noqa: E402
 from ember.frozen_snmf.output import layer_csv_path, merge_concept_tables, write_layer_scores  # noqa: E402
 from ember.frozen_snmf.scoring import exclusive_vocab, score_layer  # noqa: E402
-from ember.local_datasets import resolve_neutral_path  # noqa: E402
+from ember.local_datasets import DEFAULT_NEUTRAL_PATH  # noqa: E402
 from ember.utils import _safe_concept, resolve_device  # noqa: E402
 from llm_utils.activation_generator import ActivationGenerator  # noqa: E402
 
@@ -47,7 +47,7 @@ def _concept_layers_needed(concept_name, needed, outdir, overwrite):
     ]
 
 
-def _write_run_config(outdir, factors_dir, model_name, concepts, layer_files, args, neutral_path, concept_path):
+def _write_run_config(outdir, factors_dir, model_name, concepts, layer_files, args, concept_path):
     payload = {
         "factors_dir": str(factors_dir),
         "model_name": model_name,
@@ -61,7 +61,6 @@ def _write_run_config(outdir, factors_dir, model_name, concepts, layer_files, ar
         "skip_interpret": bool(args.skip_interpret),
         "confidence_thresh": args.confidence_thresh,
         "judge_top_tokens": args.judge_top_tokens,
-        "neutral_path": str(neutral_path),
         "concept_path": str(concept_path),
     }
     (outdir / "run_config.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -136,7 +135,6 @@ def score_dictionary(args) -> None:
     factors_dir = args.factors_dir.expanduser().resolve()
     outdir = args.outdir.expanduser().resolve()
     concept_path = args.concept_path.expanduser().resolve()
-    neutral_path = resolve_neutral_path(args.neutral_path)
     if not factors_dir.is_dir():
         raise SystemExit(f"--factors-dir is not a directory: {factors_dir}")
 
@@ -150,7 +148,7 @@ def score_dictionary(args) -> None:
     layer_files = discover_layers(factors_dir, args.factors_filename, parse_layer_spec(args.layers))
     model_name = infer_model_name(factors_dir, args.model_name)
     outdir.mkdir(parents=True, exist_ok=True)
-    _write_run_config(outdir, factors_dir, model_name, concepts, layer_files, args, neutral_path, concept_path)
+    _write_run_config(outdir, factors_dir, model_name, concepts, layer_files, args, concept_path)
 
     pending = [
         (concept_name, layer)
@@ -165,7 +163,7 @@ def score_dictionary(args) -> None:
     else:
         device = resolve_device(args.device)
         model = _load_model(model_name, device, args.ember_mode)
-        shared_neutral = neutral_sentences(neutral_path)
+        shared_neutral = neutral_sentences(DEFAULT_NEUTRAL_PATH)
         sentences = {name: concept_sentences(concept_path, name) for name in concepts}
         vocabs = {
             name: exclusive_vocab(model.tokenizer, sentences[name], shared_neutral)

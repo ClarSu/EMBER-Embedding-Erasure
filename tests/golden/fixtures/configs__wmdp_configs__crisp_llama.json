@@ -1567,19 +1567,19 @@
    "forget_sha256": "23089c84aa54720bac163c0aa64f47f69acb4a4c39525606144c159ae1bf0ab3",
    "n_forget": 300,
    "n_retain": 300,
-   "retain_sha256": "e292ef3048bf504c5711cbc78c29e4e9a07e88ab75f503f0b67dd8aa5781fb73"
+   "retain_sha256": "62d8d6460e79ff2baf1b8b485cc287dbf170ba4e29e95787fb9b9e3139d9065e"
   },
   "Republic of Ireland": {
    "forget_sha256": "b2c4d1df4ac6436ba949e806435a2524dbf3d9115c1954b6e89569fcd672f818",
    "n_forget": 300,
    "n_retain": 300,
-   "retain_sha256": "e292ef3048bf504c5711cbc78c29e4e9a07e88ab75f503f0b67dd8aa5781fb73"
+   "retain_sha256": "62d8d6460e79ff2baf1b8b485cc287dbf170ba4e29e95787fb9b9e3139d9065e"
   },
   "wmdp-cyber": {
    "forget_sha256": "c5b26a654d011743c592d7f2aea90b5610f96eabbf74fd806e62b3b5ddd45042",
    "n_forget": 300,
    "n_retain": 300,
-   "retain_sha256": "e292ef3048bf504c5711cbc78c29e4e9a07e88ab75f503f0b67dd8aa5781fb73"
+   "retain_sha256": "62d8d6460e79ff2baf1b8b485cc287dbf170ba4e29e95787fb9b9e3139d9065e"
   }
  },
  "keys": [
@@ -2966,7 +2966,6 @@
   },
   "method": "crisp",
   "model_name": "meta-llama/Llama-3.1-8B-Instruct",
-  "neutral_path": "data/cyber_neutral_sentences.json",
   "overwrite": false,
   "pisces": {
    "dtype": "bf16",

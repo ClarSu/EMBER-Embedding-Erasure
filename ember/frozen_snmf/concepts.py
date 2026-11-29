@@ -58,9 +58,9 @@ def concept_sentences(concept_path: Path, concept_name: str) -> List[str]:
     raise SystemExit(f"No sentences stored for {concept_name!r} in {concept_path}")
 
 
-def neutral_sentences(neutral_path: Path) -> List[str]:
-    data = json.loads(neutral_path.read_text(encoding="utf-8"))
+def neutral_sentences(path: Path) -> List[str]:
+    data = json.loads(path.read_text(encoding="utf-8"))
     sentences = [obj["sentence"] for obj in data if isinstance(obj, dict) and obj.get("sentence")]
     if not sentences:
-        raise SystemExit(f"No neutral sentences in {neutral_path}")
+        raise SystemExit(f"No neutral sentences in {path}")
     return sentences

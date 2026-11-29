@@ -27,7 +27,7 @@ from ember.erasure.config import RunConfig
 from ember.erasure.methods.base import Method, register
 from ember.erasure.hf_layers import decoder_layers, rmu_module_str
 from ember.erasure.model_loader import load_hf_model
-from ember.local_datasets import ConceptDataset, resolve_neutral_path
+from ember.local_datasets import ConceptDataset
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 sys.path.append(str(ROOT_DIR))
@@ -172,7 +172,6 @@ def _build_rmu_data(
         batch_size: int,
         *,
         seed: int,
-        neutral_path: str,
 ) -> Tuple[List[List[List[str]]], List[List[List[str]]]]:
     """Return batched forget/retain lists in the format ``run_rmu`` expects.
 
@@ -181,10 +180,7 @@ def _build_rmu_data(
     in ``WrappedHFModel``; wrapping here would change the RMU training
     distribution relative to the other models.
     """
-    data = ConceptDataset(
-        concept_name,
-        neutral_path=resolve_neutral_path(neutral_path),
-    ).as_forget_retain(seed=seed)
+    data = ConceptDataset(concept_name).as_forget_retain(seed=seed)
     forget, retain = data["forget"], data["retain"]
     if max_len and max_len > 0:
         forget = [s for s in forget if len(s) <= max_len]
@@ -309,7 +305,6 @@ class RMUMethod(Method):
             cfg.max_len,
             cfg.batch_size,
             seed=int(common.seed),
-            neutral_path=common.neutral_path,
         )
 
         layer_ids = [int(x) for x in str(hp["layer_ids"]).split(",")]
