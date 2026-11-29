@@ -53,8 +53,13 @@ def _load_features(features_path: Path,
     if not features_path.exists():
         raise FileNotFoundError(f"PISCES features file not found: {features_path}")
     raw = json.loads(features_path.read_text(encoding="utf-8"))
-    by_name = {str(c["name"]): list(c.get("features", []))
-               for c in raw if isinstance(c, dict) and "name" in c}
+    entries = [c for c in raw if isinstance(c, dict) and "name" in c]
+    names = [str(c["name"]) for c in entries]
+    duplicates = sorted({n for n in names if names.count(n) > 1})
+    if duplicates:
+        log.warning("PISCES: %s lists %s more than once; the last entry is used",
+                    features_path.name, duplicates)
+    by_name = {str(c["name"]): list(c.get("features", [])) for c in entries}
     missing = [c for c in concepts if c not in by_name]
     if missing:
         raise ValueError(
