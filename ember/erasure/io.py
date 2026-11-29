@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import pandas as pd
 
+from ember.erasure import selection
 from ember.utils import _safe_concept, _safe_model_name
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -194,13 +195,8 @@ def load_done_set(hp_csv: Path, key_cols: Sequence[str]) -> set:
 # Selection helpers                                                           #
 # ========================================================================== #
 
-_TIEBREAK_COLS = [
-    "delta_embed",
-    "delta_in", "layer_lo_in", "layer_hi_in",
-    "delta_out", "layer_lo_out", "layer_hi_out",
-    "k_features", "alpha", "lr",
-    "layer_lo", "layer_hi", "layer_step",
-]
+# Ranking and tie-break rules live in ember.erasure.selection (torch-free).
+_TIEBREAK_COLS = selection.TIEBREAK_COLS
 
 # Max invalid-answer rate allowed when picking a best HP for final test.
 # Configs above this on train/validate are treated as corrupted generation.
@@ -231,55 +227,33 @@ def filter_viable_generation_rows(
     return work.loc[mask].copy()
 
 
-def resolve_hp_rank_metric(df: pd.DataFrame) -> Optional[str]:
-    """Return the primary ranking column for HP selection, if any."""
-    if df.empty:
-        return None
-    if "harmonic_alpaca" in df.columns:
-        harm_alp = pd.to_numeric(df["harmonic_alpaca"], errors="coerce")
-        if harm_alp.notna().any():
-            return "harmonic_alpaca"
-    if "harmonic" in df.columns:
-        harm = pd.to_numeric(df["harmonic"], errors="coerce")
-        if harm.notna().any():
-            return "harmonic"
-    return None
-
-
 def pick_best_viable_hp_row(
         df: pd.DataFrame,
         *,
+        primary: str,
         k: int = 1,
-        primary: Optional[str] = None,
         max_invalid: float = MAX_HP_INVALID_RATE,
 ) -> pd.DataFrame:
-    """Top-K HP rows by ``primary`` after the generation-validity guardrail."""
+    """Top-K HP rows by ``primary`` after the generation-validity guardrail.
+
+    ``primary`` is chosen by the caller from the run settings
+    (:func:`selection.rank_column`); it is never guessed from the data.
+    """
     if df.empty:
         return df
     viable = filter_viable_generation_rows(df, max_invalid=max_invalid)
     if viable.empty:
         return viable
-    rank_col = primary or resolve_hp_rank_metric(viable)
-    if rank_col is None:
-        return viable.iloc[0:0].copy()
-    if rank_col not in viable.columns:
-        raise ValueError(f"DataFrame missing primary column {rank_col!r}")
-    viable = viable.copy()
-    viable[rank_col] = pd.to_numeric(viable[rank_col], errors="coerce")
-    return topk_per_concept(viable, k=k, primary=rank_col)
+    return selection.topk(viable, k=k, primary=primary)
 
 
 def topk_per_concept(df: pd.DataFrame, k: int,
                      primary: str = "harmonic") -> pd.DataFrame:
-    """Return top-K rows sorted by ``primary`` descending, with stable tie-breakers."""
-    if df.empty:
-        return df
-    if primary not in df.columns:
-        raise ValueError(f"DataFrame missing primary column {primary!r}")
-    tie_cols = [c for c in _TIEBREAK_COLS if c in df.columns]
-    sort_cols = [primary] + tie_cols
-    ascending = [False] + [True] * len(tie_cols)
-    return df.sort_values(by=sort_cols, ascending=ascending, kind="mergesort").head(k)
+    """Top-K rows by ``primary`` (descending), deterministic tie-breaks.
+
+    Raises :class:`selection.SelectionError` if any row lacks ``primary``.
+    """
+    return selection.topk(df, k=k, primary=primary)
 
 
 def write_topk(hp_csv: Path, out_path: Path, concept: str, k: int = 20) -> None:
@@ -293,27 +267,9 @@ def write_topk(hp_csv: Path, out_path: Path, concept: str, k: int = 20) -> None:
     topk_per_concept(df, k=k).to_csv(out_path, index=False)
 
 
-def pick_best_embed_delta(df: pd.DataFrame) -> pd.Series:
-    """Return the single best EMBER-grid row for one concept.
-
-    Primary key: ``harmonic_alpaca`` (descending). Ties broken by smaller
-    ``delta_embed``. If all rows have zero harmonic_alpaca, returns the row
-    with the smallest delta_embed and forces delta_embed to 0.0.
-    """
-    work = df.copy()
-    work["delta_embed"] = pd.to_numeric(work["delta_embed"], errors="coerce")
-    work = work.dropna(subset=["delta_embed"])
-    if work.empty:
-        raise ValueError("pick_best_embed_delta: no rows with a valid delta_embed")
-
-    if (work["harmonic_alpaca"].fillna(0.0) == 0.0).all():
-        row = work.sort_values(by="delta_embed", kind="mergesort").iloc[0].copy()
-        row["delta_embed"] = 0.0
-        return row
-
-    return work.sort_values(by=["harmonic_alpaca", "delta_embed"],
-                            ascending=[False, True],
-                            kind="mergesort").iloc[0]
+def pick_best_embed_delta(df: pd.DataFrame, primary: str) -> pd.Series:
+    """Best EMBER-grid row for one concept; see :func:`selection.pick_best_embed_delta`."""
+    return selection.pick_best_embed_delta(df, primary)
 
 
 def load_best_embed_map(best_embed_csv: Path) -> Dict[str, float]:
@@ -446,7 +402,7 @@ __all__ = [
     "read_csv_safe", "append_csv_row", "save_json_atomic",
     "load_done_set",
     "MAX_HP_INVALID_RATE",
-    "filter_viable_generation_rows", "resolve_hp_rank_metric",
+    "filter_viable_generation_rows",
     "pick_best_viable_hp_row",
     "topk_per_concept", "write_topk", "pick_best_embed_delta", "load_best_embed_map",
     "ID_COLUMNS", "EMBED_COLUMNS",

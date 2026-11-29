@@ -23,6 +23,7 @@ import torch
 from ember.erasure import eval as eval_mod
 from ember.erasure import checkpoints
 from ember.erasure import io
+from ember.erasure import selection
 from ember.erasure import log
 from ember.erasure import model_loader
 from ember.erasure import relearning as relearn_mod
@@ -447,38 +448,44 @@ def _run_validate_topk(method: methods_base.Method, cfg: RunConfig,
 # ========================================================================== #
 
 def _pick_best_hp_for_test(
-        method: methods_base.Method, hp_csv: Path,
+        method: methods_base.Method, cfg: RunConfig, hp_csv: Path,
         valid_csv: Optional[Path] = None,
 ) -> Optional[Dict[str, Any]]:
+    """Best cell for the final test: from validation rows if any, else grid rows.
+
+    Validation rows are ranked by ``harmonic_alpaca`` only when Alpaca was
+    evaluated at validation (``eval.alpaca`` and the judge not skipped),
+    otherwise by ``harmonic``. Rows missing that score raise instead of being
+    ranked as a subset (see ember.erasure.selection).
+    """
     if valid_csv is not None and valid_csv.exists():
         vdf = io.read_csv_safe(valid_csv)
         if not vdf.empty:
-            primary = io.resolve_hp_rank_metric(vdf)
-            if primary is not None:
-                viable = io.filter_viable_generation_rows(vdf)
-                excluded = len(vdf) - len(viable)
-                if excluded:
-                    log.info(
-                        "generation guardrail: excluded %d/%d validate rows with "
-                        "qa_invalid or mmlu_invalid > %.2f",
-                        excluded, len(vdf), io.MAX_HP_INVALID_RATE,
-                    )
-                if viable.empty:
-                    log.warning(
-                        "no validate HP rows pass generation guardrail "
-                        "(qa_invalid <= %.2f, mmlu_invalid <= %.2f)",
-                        io.MAX_HP_INVALID_RATE, io.MAX_HP_INVALID_RATE,
-                    )
-                else:
-                    top = io.pick_best_viable_hp_row(
-                        vdf, k=1, primary=primary,
-                    )
-                    if not top.empty:
-                        return top.iloc[0].to_dict()
+            primary = selection.rank_column(
+                cfg.eval.alpaca and not cfg.eval.skip_llm_judge)
+            viable = io.filter_viable_generation_rows(vdf)
+            excluded = len(vdf) - len(viable)
+            if excluded:
+                log.info(
+                    "generation guardrail: excluded %d/%d validate rows with "
+                    "qa_invalid or mmlu_invalid > %.2f",
+                    excluded, len(vdf), io.MAX_HP_INVALID_RATE,
+                )
+            if viable.empty:
+                log.warning(
+                    "no validate HP rows pass generation guardrail "
+                    "(qa_invalid <= %.2f, mmlu_invalid <= %.2f)",
+                    io.MAX_HP_INVALID_RATE, io.MAX_HP_INVALID_RATE,
+                )
+            else:
+                top = io.pick_best_viable_hp_row(vdf, k=1, primary=primary)
+                if not top.empty:
+                    log.info("final-test HP: best validate row by %s", primary)
+                    return top.iloc[0].to_dict()
     df = io.read_csv_safe(hp_csv)
     if df.empty:
         return None
-    row = method.pick_best_hp_row(df)
+    row = method.pick_best_hp_row(df, cfg)
     return None if row is None else row.to_dict()
 
 
@@ -566,7 +573,7 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig,
 
             cdir_train = io.concept_dir(train_out_dir, concept)
             best_hp = _pick_best_hp_for_test(
-                method, cdir_train / "hps.csv", cdir_train / "top_hps_valid.csv"
+                method, cfg, cdir_train / "hps.csv", cdir_train / "top_hps_valid.csv"
             )
             if best_hp is None:
                 log.warning("no train rows for concept; cannot run final test")

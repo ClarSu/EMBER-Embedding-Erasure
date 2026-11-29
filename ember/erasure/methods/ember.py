@@ -17,7 +17,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import pandas as pd
 
-from ember.erasure import embed_edit, features, io, log
+from ember.erasure import embed_edit, features, io, log, selection
 from ember.erasure.config import RunConfig
 from ember.erasure.methods.base import Method, register
 
@@ -117,10 +117,16 @@ class EMBERMethod(Method):
             "min_alpaca": 0.9,
         }
 
-    def pick_best_hp_row(self, hps_df: Any) -> Optional[Any]:
+    @staticmethod
+    def _grid_rank_column(common: RunConfig) -> str:
+        # The EMBER grid always requests Alpaca (grid_eval_kwargs), so it is
+        # evaluated unless the LLM judge is skipped.
+        return selection.rank_column(not common.eval.skip_llm_judge)
+
+    def pick_best_hp_row(self, hps_df: Any, common: RunConfig) -> Optional[Any]:
         if hps_df is None or hps_df.empty:
             return None
-        return io.pick_best_embed_delta(hps_df)
+        return io.pick_best_embed_delta(hps_df, self._grid_rank_column(common))
 
     def after_concept_grid(self, concept: str, hp_csv_path: Path,
                            grid_out_dir: Path, common: RunConfig) -> None:
@@ -146,7 +152,7 @@ class EMBERMethod(Method):
         df = io.read_csv_safe(hp_csv_path)
         if df.empty:
             return
-        best = io.pick_best_embed_delta(df)
+        best = io.pick_best_embed_delta(df, self._grid_rank_column(common))
         io.append_csv_row(grid_out_dir / "best_embed.csv", best.to_dict(), columns=cols)
 
 

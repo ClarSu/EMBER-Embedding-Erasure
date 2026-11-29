@@ -140,11 +140,11 @@ class Method(ABC):
             "min_alpaca": None,
         }
 
-    def pick_best_hp_row(self, hps_df: Any) -> Optional[Any]:
+    def pick_best_hp_row(self, hps_df: Any, common: RunConfig) -> Optional[Any]:
         """Select the single best row from this method's per-concept hps.csv.
 
-        Default: top row by ``harmonic``. EMBER overrides to use
-        ``harmonic_alpaca`` since it always evaluates Alpaca.
+        Default: top row by ``harmonic`` (the grid stage never evaluates
+        Alpaca for these methods). EMBER overrides it because its grid does.
         """
         from ember.erasure import io
         if hps_df is None or hps_df.empty:
