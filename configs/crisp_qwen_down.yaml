@@ -5,7 +5,6 @@
 # lora_targets stays "all", and configs/crisp_qwen_mlp.yaml stays "mlp".
 #
 # Checkpoints and grid logs go under unlearned_checkpoints_crisp_down/.
-#   RUNNER=scripts/run_wmdp_unlearning.sh \
 #   MANIFEST=configs/qwen_configs/jobs.manifest.crisp_down.tsv \
 #   CHECKPOINT_ROOT=unlearned_checkpoints_crisp_down \
 #     sbatch --array=0-9 scripts/slurm/ember_array.slurm

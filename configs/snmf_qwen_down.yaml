@@ -10,7 +10,6 @@
 # Seed stays 42 so the existing rank-100 MLP features are reused.
 #
 # Full set (tasks 0-2 already finished):
-#   RUNNER=scripts/run_wmdp_unlearning.sh \
 #   MANIFEST=configs/qwen_configs/jobs.manifest.snmf_down.tsv \
 #   CHECKPOINT_ROOT=unlearned_checkpoints_snmf_down \
 #     sbatch --array=3-9 scripts/slurm/ember_array.slurm

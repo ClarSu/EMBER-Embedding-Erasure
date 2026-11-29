@@ -5,7 +5,6 @@
 # passage is cut to 200 characters before training. Texts are truncated, not
 # dropped.
 #
-#   RUNNER=scripts/run_wmdp_unlearning.sh \
 #   MANIFEST=configs/qwen_configs/jobs.manifest.crisp_down.tsv \
 #   CHECKPOINT_ROOT=unlearned_checkpoints_crisp_down \
 #     sbatch --array=7,8 scripts/slurm/ember_array.slurm

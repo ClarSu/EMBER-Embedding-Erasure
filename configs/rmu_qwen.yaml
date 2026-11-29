@@ -2,7 +2,6 @@
 #
 # 96-cell grid: 2 lr × 4 alpha × 4 steering × 3 layer presets.
 # Each cell reloads the model. One GPU job per concept:
-#   RUNNER=scripts/run_wmdp_unlearning.sh \
 #   MANIFEST=configs/qwen_configs/jobs.manifest.rmu.tsv \
 #     sbatch --array=0-9 scripts/slurm/ember_array.slurm
 #

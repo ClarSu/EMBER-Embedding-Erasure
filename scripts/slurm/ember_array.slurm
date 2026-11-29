@@ -1,19 +1,19 @@
 #!/bin/bash
 # Generic SLURM array job for EMBER job manifests: one manifest row per array task.
 #
-# The job reads row SLURM_ARRAY_TASK_ID (0-based) of MANIFEST, logs it, and hands the
-# task index to RUNNER, which executes that row.
+# The job hands the task index SLURM_ARRAY_TASK_ID (0-based) to RUNNER, which runs
+# that row of MANIFEST.
 #
 # Environment (sbatch forwards the submitting shell's environment):
 #   MANIFEST         required. jobs.manifest*.tsv, absolute or relative to EMBER_ROOT.
-#   RUNNER           required. Runner script for that manifest, relative to EMBER_ROOT:
-#                      scripts/reproduce_unlearning.sh        reproduce_optimal_configs/jobs.manifest*.tsv
-#                      scripts/run_wmdp_unlearning.sh         WMDP, Qwen and experiment unlearning manifests
-#                      scripts/run_wmdp_train_mf_features.sh  *train_mf_features.tsv manifests
+#   RUNNER           runner script, relative to EMBER_ROOT. Default scripts/run_manifest.sh
+#                    (erasure and reproduce manifests; see its header for the format).
+#                    Feature training: scripts/run_wmdp_train_mf_features.sh with a
+#                    *train_mf_features.tsv manifest.
 #   EMBER_ROOT       repository checkout. Defaults to the sbatch submit directory.
 #   CONDA_ENV        conda env name or prefix to activate (default: see ember_runner_env.sh).
 #   CONDA_HOME       conda install prefix (default: see ember_runner_env.sh).
-#   CHECKPOINT_ROOT, OVERWRITE, SKIP_LLM_JUDGE, REPRODUCE_OVERWRITE, ...
+#   CHECKPOINT_ROOT, OVERWRITE, SKIP_LLM_JUDGE, FINAL_TEST_ONLY, ...
 #                    forwarded unchanged to the runner.
 # Secrets and machine-specific paths (HF_TOKEN, GOOGLE_API_KEY, HF caches) belong in
 # EMBER_ROOT/.env, which the runners load via scripts/ember_runner_env.sh.
@@ -23,7 +23,6 @@
 # SLURM_ACCOUNT and SLURM_MAIL_USER shell variables:
 #
 #   mkdir -p slurm_outputs slurm_errors
-#   RUNNER=scripts/run_wmdp_unlearning.sh \
 #   MANIFEST=configs/qwen_configs/jobs.manifest.crisp.tsv \
 #     sbatch --array=0-9 \
 #       --partition="${SLURM_PARTITION}" --account="${SLURM_ACCOUNT}" \
@@ -46,7 +45,7 @@ set -euo pipefail
 EMBER_ROOT="${EMBER_ROOT:-${SLURM_SUBMIT_DIR:-}}"
 : "${EMBER_ROOT:?set EMBER_ROOT to the repository checkout}"
 : "${MANIFEST:?set MANIFEST to a jobs.manifest*.tsv file}"
-: "${RUNNER:?set RUNNER to the runner script for this manifest}"
+RUNNER="${RUNNER:-scripts/run_manifest.sh}"
 : "${SLURM_ARRAY_TASK_ID:?submit as an array job (sbatch --array=...)}"
 
 cd "${EMBER_ROOT}"
@@ -70,20 +69,8 @@ if [[ ! -x "${EMBER_ROOT}/${RUNNER}" ]]; then
     exit 1
 fi
 
-# reproduce_unlearning.sh reads its manifest from REPRODUCE_MANIFEST.
-if [[ "${RUNNER}" == *reproduce_unlearning.sh ]]; then
-    export REPRODUCE_MANIFEST="${MANIFEST}"
-fi
-
-ROW="$(awk -v n="$((SLURM_ARRAY_TASK_ID + 1))" 'NR == n { print; exit }' "${MANIFEST}")"
-if [[ -z "${ROW}" ]]; then
-    echo "No manifest row for task ${SLURM_ARRAY_TASK_ID} in ${MANIFEST}" >&2
-    exit 1
-fi
-
 echo "[ember_array] job=${SLURM_JOB_ID:-local} task=${SLURM_ARRAY_TASK_ID} node=${SLURMD_NODENAME:-local}"
 echo "[ember_array] runner:   ${RUNNER}"
 echo "[ember_array] manifest: ${MANIFEST}"
-echo "[ember_array] row:      ${ROW}"
 
 exec "${EMBER_ROOT}/${RUNNER}" "${SLURM_ARRAY_TASK_ID}"

@@ -149,6 +149,37 @@ Output files hold only what the run computed:
 - **Open-QA final test:** with `--skip-llm-judge`, `final_test_open.csv` is not written,
   because open-QA answers need the judge.
 
+### Reproducing selected cells
+
+`configs/reproduce/selected_hyperparameters.yaml` holds the selected cell for every
+model, method and concept. A reproduce run is resolved from that table at run time:
+
+```bash
+python -m ember.run_erasure --reproduce snmf/gemma --concepts Golf
+python -m ember.reproduce export --out /tmp/reproduce_configs   # inspect them as configs
+```
+
+### Job manifests and SLURM
+
+Batches of runs are listed in tab-separated manifests with one header row:
+
+```
+kind       target                    concept   train_eval  features_source  args
+config     configs/rmu_qwen.yaml     Golf      mc          local            --skip-llm-judge
+reproduce  snmf/gemma                Golf      -           -                -
+```
+
+`scripts/run_manifest.sh` runs one row, or all of them with `RUN_ALL=1`.
+`scripts/slurm/ember_array.slurm` runs one row per array task:
+
+```bash
+MANIFEST=configs/qwen_configs/jobs.manifest.rmu.tsv sbatch --array=0-9 scripts/slurm/ember_array.slurm
+```
+
+Skipping the LLM judge is always explicit, either in the `args` column or with
+`SKIP_LLM_JUDGE=1`. Feature training uses its own runner
+(`scripts/run_wmdp_train_mf_features.sh`) and manifest format.
+
 ## Citation
 
 ```bibtex

@@ -177,4 +177,4 @@ Feature lists: `data/pisces_concept_features_{gemma,llama}.json` (same for both 
 
 ## Reproduce configs
 
-`configs/reproduce_optimal_configs/**` pin winning HPs (usually **1 cell** per concept), not full 144-cell sweeps.
+Reproduce runs (`--reproduce`, see `configs/reproduce/README.md`) pin the selected cell (**1 cell** per concept), not full 144-cell sweeps.
