@@ -8,8 +8,7 @@ and returns what the caller needs. A submodule that is not checked out
 raises an ImportError that says how to fetch it.
 
 The snmf submodule's packages (``factorization``, ``llm_utils``) are
-installed by ``pip install -e .`` (see pyproject.toml);
-:func:`use_local_snmf` puts this checkout's copy first.
+installed by ``pip install -e .`` (see pyproject.toml) and need no helper.
 """
 from __future__ import annotations
 
@@ -30,15 +29,10 @@ def _require(folder: str) -> Path:
     return base
 
 
-def _add_paths(paths: List[Path], *, first: bool = False) -> None:
-    for p in (reversed(paths) if first else paths):
-        s = str(p)
-        if s in sys.path:
-            continue
-        if first:
-            sys.path.insert(0, s)
-        else:
-            sys.path.append(s)
+def _add_paths(paths: List[Path]) -> None:
+    for p in paths:
+        if str(p) not in sys.path:
+            sys.path.append(str(p))
 
 
 def _use(folder: str, *subdirs: str) -> None:
@@ -77,9 +71,4 @@ def pisces_editor() -> Any:
     return editor
 
 
-def use_local_snmf() -> None:
-    """Put this checkout's ``external/snmf`` first, ahead of any installed copy."""
-    _add_paths([ROOT, _require("snmf")], first=True)
-
-
-__all__ = ["crisp", "crisp_sae_classes", "pisces_editor", "use_local_snmf", "wmdp_run_rmu"]
+__all__ = ["crisp", "crisp_sae_classes", "pisces_editor", "wmdp_run_rmu"]
