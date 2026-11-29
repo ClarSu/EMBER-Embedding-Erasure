@@ -58,7 +58,7 @@ class SelectionRecordTest(unittest.TestCase):
             paths = RunPaths.from_config(cfg)
             ckpt = paths.checkpoint("Golf")
             ckpt.mkdir(parents=True)
-            RunRecorder(cfg, "rmu", paths).write_summary(
+            RunRecorder(cfg, get("rmu"), paths, EvalPolicy.from_config(cfg)).write_summary(
                 "Golf", ckpt, selected_row=best,
                 selected_hyperparameters={"lr": 3e-4, "alpha": 300.0},
                 selection=record)

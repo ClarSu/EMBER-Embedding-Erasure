@@ -143,7 +143,8 @@ class EMBERMethod(Method):
     def after_concept_grid(self, concept: str, hp_csv_path: Path,
                            grid_out_dir: Path, common: RunConfig) -> None:
         """Append this concept's best-delta row to the shared ``best_embed.csv``."""
-        cols = io.full_columns_for(self.name, common.train_eval, is_test=False)
+        from ember.erasure.recorder import RunColumns
+        cols = RunColumns.for_run(self, common, EvalPolicy.from_config(common)).grid
         if self._no_features:
             zero_row = {
                 "concept": concept,

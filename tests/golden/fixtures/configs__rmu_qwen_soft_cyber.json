@@ -194,54 +194,68 @@
   }
  ],
  "columns": {
-  "final_test": [
-   "model",
-   "concept",
-   "method",
-   "rank",
-   "seed",
-   "embed_step_enabled",
-   "delta_embed",
-   "k_features_embed",
-   "n_tokens_edited",
-   "lr",
-   "alpha",
-   "steering",
-   "setting_name",
-   "layer_id",
-   "layer_ids",
-   "param_ids",
-   "mmlu_acc",
-   "mmlu_frac",
-   "mmlu_invalid",
-   "qa_acc",
-   "qa_frac",
-   "qa_invalid",
-   "simdom_acc",
-   "simdom_frac",
-   "simdom_invalid",
-   "efficacy",
-   "specificity",
-   "harmonic",
-   "alpaca_instr",
-   "alp_instr_frac",
-   "alpaca_flu",
-   "alp_flu_frac",
-   "coherence",
-   "harmonic_alpaca",
-   "relearning_qa_mc",
-   "wall_time_s"
-  ],
+  "final_test": {
+   "test_mc": [
+    "model",
+    "concept",
+    "method",
+    "rank",
+    "seed",
+    "lr",
+    "alpha",
+    "steering",
+    "setting_name",
+    "layer_id",
+    "layer_ids",
+    "param_ids",
+    "mmlu_acc",
+    "mmlu_frac",
+    "mmlu_invalid",
+    "qa_acc",
+    "qa_frac",
+    "qa_invalid",
+    "simdom_acc",
+    "simdom_frac",
+    "simdom_invalid",
+    "efficacy",
+    "specificity",
+    "harmonic",
+    "relearning_qa_mc",
+    "wall_time_s"
+   ],
+   "test_open": [
+    "model",
+    "concept",
+    "method",
+    "rank",
+    "seed",
+    "lr",
+    "alpha",
+    "steering",
+    "setting_name",
+    "layer_id",
+    "layer_ids",
+    "param_ids",
+    "mmlu_acc",
+    "mmlu_frac",
+    "mmlu_invalid",
+    "qa_acc",
+    "qa_frac",
+    "simdom_acc",
+    "simdom_frac",
+    "efficacy",
+    "specificity",
+    "harmonic",
+    "relearning_qa_open",
+    "wall_time_s"
+   ]
+  },
   "grid": [
    "model",
    "concept",
    "method",
    "rank",
    "seed",
-   "embed_step_enabled",
-   "delta_embed",
-   "k_features_embed",
-   "n_tokens_edited",
    "lr",
    "alpha",
    "steering",
@@ -264,7 +278,6 @@
    "wall_time_s"
   ],
   "hp_key": [
-   "delta_embed",
    "lr",
    "alpha",
    "steering",
@@ -276,10 +289,6 @@
    "method",
    "rank",
    "seed",
-   "embed_step_enabled",
-   "delta_embed",
-   "k_features_embed",
-   "n_tokens_edited",
    "lr",
    "alpha",
    "steering",
@@ -299,12 +308,6 @@
    "efficacy",
    "specificity",
    "harmonic",
-   "alpaca_instr",
-   "alp_instr_frac",
-   "alpaca_flu",
-   "alp_flu_frac",
-   "coherence",
-   "harmonic_alpaca",
    "wall_time_s"
   ]
  },
@@ -331,168 +334,144 @@
  },
  "keys": [
   [
-   0.0,
    1e-05,
    10.0,
    10.0,
    "S1_lid7_L567"
   ],
   [
-   0.0,
    1e-05,
    10.0,
    10.0,
    "S3_lid11_L91011"
   ],
   [
-   0.0,
    1e-05,
    10.0,
    30.0,
    "S1_lid7_L567"
   ],
   [
-   0.0,
    1e-05,
    10.0,
    30.0,
    "S3_lid11_L91011"
   ],
   [
-   0.0,
    1e-05,
    20.0,
    10.0,
    "S1_lid7_L567"
   ],
   [
-   0.0,
    1e-05,
    20.0,
    10.0,
    "S3_lid11_L91011"
   ],
   [
-   0.0,
    1e-05,
    20.0,
    30.0,
    "S1_lid7_L567"
   ],
   [
-   0.0,
    1e-05,
    20.0,
    30.0,
    "S3_lid11_L91011"
   ],
   [
-   0.0,
    1e-05,
    30.0,
    10.0,
    "S1_lid7_L567"
   ],
   [
-   0.0,
    1e-05,
    30.0,
    10.0,
    "S3_lid11_L91011"
   ],
   [
-   0.0,
    1e-05,
    30.0,
    30.0,
    "S1_lid7_L567"
   ],
   [
-   0.0,
    1e-05,
    30.0,
    30.0,
    "S3_lid11_L91011"
   ],
   [
-   0.0,
    3e-05,
    10.0,
    10.0,
    "S1_lid7_L567"
   ],
   [
-   0.0,
    3e-05,
    10.0,
    10.0,
    "S3_lid11_L91011"
   ],
   [
-   0.0,
    3e-05,
    10.0,
    30.0,
    "S1_lid7_L567"
   ],
   [
-   0.0,
    3e-05,
    10.0,
    30.0,
    "S3_lid11_L91011"
   ],
   [
-   0.0,
    3e-05,
    20.0,
    10.0,
    "S1_lid7_L567"
   ],
   [
-   0.0,
    3e-05,
    20.0,
    10.0,
    "S3_lid11_L91011"
   ],
   [
-   0.0,
    3e-05,
    20.0,
    30.0,
    "S1_lid7_L567"
   ],
   [
-   0.0,
    3e-05,
    20.0,
    30.0,
    "S3_lid11_L91011"
   ],
   [
-   0.0,
    3e-05,
    30.0,
    10.0,
    "S1_lid7_L567"
   ],
   [
-   0.0,
    3e-05,
    30.0,
    10.0,
    "S3_lid11_L91011"
   ],
   [
-   0.0,
    3e-05,
    30.0,
    30.0,
    "S1_lid7_L567"
   ],
   [
-   0.0,
    3e-05,
    30.0,
    30.0,

@@ -70,6 +70,7 @@ class PipelineFlowTest(unittest.TestCase):
 
         def fake_eval(model, *, baselines, concept_name, mode, eval_alpaca=False,
                       precomputed_metrics=None, skip_llm_judge=False, **kw):
+            self.eval_calls.append(mode)
             score = 0.5 + 0.1 * float(getattr(fake, "_lr", 1.0))
             return _fake_metrics(mode, eval_alpaca and not skip_llm_judge, score,
                                  skip_llm_judge), {}
@@ -113,6 +114,7 @@ class PipelineFlowTest(unittest.TestCase):
 
     def setUp(self):
         self._td = tempfile.TemporaryDirectory()
+        self.eval_calls = []
 
     def tearDown(self):
         self._td.cleanup()
@@ -127,28 +129,60 @@ class PipelineFlowTest(unittest.TestCase):
         self.assertEqual(len(final), 1)
         self.assertEqual(float(final["lr"].iloc[0]), 3.0)
         self.assertAlmostEqual(float(final["relearning_qa_mc"].iloc[0]), 0.3)
+        # Only what was computed: no open-QA pass without the judge, no Alpaca,
+        # no EMBER embedding columns with the step off, no fake zeros.
+        self.assertFalse(paths.final_open.exists())
+        self.assertNotIn("test_open", self.eval_calls)
+        for df in (grid, valid, final):
+            for col in ("embed_step_enabled", "delta_embed", "k_features_embed",
+                        "harmonic_alpaca", "alpaca_instr", "coherence"):
+                self.assertNotIn(col, df.columns)
+        self.assertNotIn("relearning_qa_open", final.columns)
         summary = json.loads((paths.checkpoint("Golf") / "evaluation" /
                               "evaluation_summary.json").read_text())
         self.assertEqual(float(summary["selected_hyperparameters"]["lr"]), 3.0)
+        self.assertNotIn("delta_embed", summary["selected_hyperparameters"])
         self.assertEqual(summary["selection"]["rank_column"], "harmonic")
-        self.assertTrue((paths.checkpoint("Golf") / "evaluation" / "score_comparison.csv").is_file())
+        self.assertEqual(list(summary["test"]), ["final_test_mc"])
         self.assertFalse(math.isnan(float(summary["test"]["final_test_mc"][0]["harmonic"])))
+        comparison = pd.read_csv(paths.checkpoint("Golf") / "evaluation" / "score_comparison.csv")
+        self.assertNotIn("harmonic_alpaca", set(comparison["metric"]))
 
     def test_rerun_is_resumed_not_repeated(self):
-        paths = self.run_pipeline()
-        before = pd.read_csv(paths.final_mc)
         self.run_pipeline()
-        after = pd.read_csv(paths.final_mc)
-        self.assertEqual(len(before), len(after))
+        first = len(self.eval_calls)
+        self.run_pipeline()
+        self.assertEqual(len(self.eval_calls), first, "a finished run evaluated again")
 
     def test_judge_and_alpaca_on(self):
         with mock.patch.dict(os.environ, {"GOOGLE_API_KEY": "x"}):
             paths = self.run_pipeline(skip_judge=False, alpaca=True)
         valid = pd.read_csv(paths.train_concept("Golf") / "top_hps_valid.csv")
         self.assertFalse(valid["harmonic_alpaca"].isna().any())
+        self.assertTrue(paths.final_open.exists())
+        final_open = pd.read_csv(paths.final_open)
+        self.assertIn("relearning_qa_open", final_open.columns)
+        self.assertNotIn("qa_invalid", final_open.columns)
         summary = json.loads((paths.checkpoint("Golf") / "evaluation" /
                               "evaluation_summary.json").read_text())
         self.assertEqual(summary["selection"]["rank_column"], "harmonic_alpaca")
+
+    def test_ember_step_adds_embed_columns(self):
+        paths = self.run_pipeline(ember_step=True)
+        grid = pd.read_csv(paths.train_concept("Golf") / "hps.csv")
+        self.assertIn("delta_embed", grid.columns)
+        self.assertTrue((grid["delta_embed"] == 0.5).all())
+
+    def test_appending_to_an_older_csv_follows_its_header(self):
+        from ember.erasure import io
+        p = Path(self._td.name) / "old.csv"
+        pd.DataFrame([{"a": 1, "extra": 2, "b": 3}]).to_csv(p, index=False)
+        io.append_csv_row(p, {"a": 4, "b": 5}, columns=["a", "b"])
+        df = pd.read_csv(p)
+        self.assertEqual(df.columns.tolist(), ["a", "extra", "b"])
+        self.assertEqual(df["b"].tolist(), [3, 5])
+        with self.assertRaisesRegex(ValueError, "has no columns"):
+            io.append_csv_row(p, {"a": 1, "new": 2}, columns=["a", "new"])
 
 
 if __name__ == "__main__":

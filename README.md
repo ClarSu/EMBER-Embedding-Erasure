@@ -140,6 +140,15 @@ The `_ef` suffix marks runs that used EMBER as a pre-step (method + EMBER). Metr
 include efficacy, specificity, MMLU retention, Alpaca instruction-following and
 fluency, the harmonic aggregate, and post-relearning accuracy.
 
+Output files hold only what the run computed:
+- **EMBER columns:** `delta_embed`, `k_features_embed` and `n_tokens_edited` appear only
+  for EMBER or with `ember_step.enabled`.
+- **Alpaca columns:** these appear only where Alpaca is scored. That means the EMBER grid
+  when the judge is on, and validation and the final test with `eval.alpaca: true` and
+  the judge on.
+- **Open-QA final test:** with `--skip-llm-judge`, `final_test_open.csv` is not written,
+  because open-QA answers need the judge.
+
 ## Citation
 
 ```bibtex

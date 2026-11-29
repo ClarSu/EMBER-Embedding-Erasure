@@ -96,7 +96,7 @@ Commit `fd83d09` (LoRA batch size 8 → 4) is one possible cause for the CRISP r
 
 **Which results.** `final_test_open.csv` from every run that skipped the judge.
 
-**Status.** Output bug. The Phase 2 refactor fixes it as part of writing only what a run computed. Until then, ignore those columns.
+**Status.** Fixed in code: a run without the judge no longer runs or writes the open-QA final test. Stored `final_test_open.csv` files from such runs are unchanged, so ignore those columns.
 
 ## 7. Ranking uses harmonic, not harmonic_alpaca
 

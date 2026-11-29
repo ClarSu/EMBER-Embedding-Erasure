@@ -44,6 +44,11 @@ class EvalPolicy:
         return self.use_llm_judge
 
     @property
+    def final_test_modes(self) -> tuple:
+        """Final-test passes. Open-QA answers need the judge, so no open pass without it."""
+        return ("test_mc", "test_open") if self.use_llm_judge else ("test_mc",)
+
+    @property
     def validate_rank_column(self) -> str:
         """Ranking column for validation rows and the final-test pick."""
         return selection.rank_column(self.alpaca)

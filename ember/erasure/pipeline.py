@@ -170,7 +170,7 @@ def _compute_all_baselines(cfg: RunConfig, policy: EvalPolicy, hf_model: Any,
         )
 
     if cfg.run_tests_after_train:
-        for tm in ("test_mc", "test_open"):
+        for tm in policy.final_test_modes:
             with log.stage(f"baseline:{tm}"):
                 out[tm] = eval_mod.get_baselines(
                     hf_model, tm,
@@ -248,7 +248,8 @@ def _run_method_grid(method: methods_base.Method, cfg: RunConfig, policy: EvalPo
     out_dir = paths.train
 
     method_is_ember = method.name == "ember"
-    recorder = RunRecorder(cfg, method.name, paths)
+    recorder = RunRecorder(cfg, method, paths, policy)
+    key_cols = recorder.columns.hp_key
     snap = None if method.requires_full_reload else method.snapshot(hf_model)
 
     for concept in cfg.concepts:
@@ -258,14 +259,13 @@ def _run_method_grid(method: methods_base.Method, cfg: RunConfig, policy: EvalPo
             log.info("method grid -> %s", hp_csv)
 
             method.on_concept_start(hf_model, concept, cfg)
-            done = (io.load_done_set(hp_csv, method.hp_key_columns())
-                    if not cfg.overwrite else set())
+            done = io.load_done_set(hp_csv, key_cols) if not cfg.overwrite else set()
 
             for hp in method.enumerate_hps(cfg):
-                if not method_is_ember and "delta_embed" not in hp:
+                if recorder.columns.embed and not method_is_ember and "delta_embed" not in hp:
                     hp = {**hp, "delta_embed": float(best_embed_map.get(concept, 0.0))}
 
-                key = _hp_key(hp, method.hp_key_columns())
+                key = _hp_key(hp, key_cols)
                 if key in done:
                     continue
 
@@ -322,7 +322,8 @@ def _run_validate_topk(method: methods_base.Method, cfg: RunConfig, policy: Eval
         return
 
     train_mode = f"train_{cfg.train_eval}"
-    recorder = RunRecorder(cfg, method.name, paths)
+    recorder = RunRecorder(cfg, method, paths, policy)
+    key_cols = recorder.columns.hp_key
     snap = None if method.requires_full_reload else method.snapshot(hf_model)
 
     for concept in cfg.concepts:
@@ -347,20 +348,17 @@ def _run_validate_topk(method: methods_base.Method, cfg: RunConfig, policy: Eval
                          cfg.hp_selection.max_invalid_rate)
                 top_df = passing
 
-            done = (io.load_done_set(valid_csv, method.hp_key_columns())
-                    if not cfg.overwrite else set())
+            done = io.load_done_set(valid_csv, key_cols) if not cfg.overwrite else set()
             log.info("validate -> %s (%d top rows, %d already done)",
                      valid_csv, len(top_df), len(done))
 
             method.on_concept_start(hf_model, concept, cfg)
 
             for _, top_row in top_df.iterrows():
-                hp: Dict[str, Any] = {c: top_row[c] for c in method.hp_columns()
+                hp: Dict[str, Any] = {c: top_row[c] for c in recorder.columns.hp
                                       if c in top_row.index}
-                if "delta_embed" not in hp and "delta_embed" in top_row.index:
-                    hp["delta_embed"] = float(top_row["delta_embed"])
 
-                key = _hp_key(hp, method.hp_key_columns())
+                key = _hp_key(hp, key_cols)
                 if key in done:
                     continue
 
@@ -459,42 +457,36 @@ def _pick_best_hp_for_test(
     return sel.best.to_dict(), sel.describe(source)
 
 
-_EVAL_METRIC_COLS = ("qa_acc", "mmlu_frac", "harmonic_alpaca", "alp_instr_frac")
+def _classify_concept_state(concept: str, policy: EvalPolicy, paths: RunPaths,
+                            relearning_enabled: bool) -> str:
+    """Return "done", "partial", or "fresh" for resume logic.
 
-
-def _classify_concept_state(
-        concept: str,
-        df_mc: Any, df_open: Any,
-        relearning_enabled: bool,
-) -> str:
-    """Return "done", "partial", or "fresh" for resume logic."""
+    "fresh": some final-test pass lacks a row, or a metric it computes.
+    "partial": final-test rows are complete, relearning results are missing.
+    """
     import pandas as pd
 
-    def _row(df, c):
-        if df is None or df.empty or "concept" not in df.columns:
-            return None
-        m = df["concept"].astype(str) == str(c)
-        if not m.any():
-            return None
-        return df[m].iloc[-1]
-
-    row_mc = _row(df_mc, concept)
-    row_open = _row(df_open, concept)
-    if row_mc is None or row_open is None:
-        return "fresh"
-
-    for r in (row_mc, row_open):
-        for col in _EVAL_METRIC_COLS:
-            if col not in r or pd.isna(r.get(col, float("nan"))):
-                return "fresh"
+    required = ["mmlu_frac", "harmonic"] + (["alp_instr_frac", "harmonic_alpaca"]
+                                            if policy.alpaca else [])
+    rows = {}
+    for mode in policy.final_test_modes:
+        df = io.read_csv_safe(paths.final_mc if mode == "test_mc" else paths.final_open)
+        if df.empty or "concept" not in df.columns:
+            return "fresh"
+        df = df[df["concept"].astype(str) == str(concept)]
+        if df.empty:
+            return "fresh"
+        row = df.iloc[-1]
+        if any(col not in row or pd.isna(row[col]) for col in required):
+            return "fresh"
+        rows[mode] = row
 
     if not relearning_enabled:
         return "done"
-
-    rl_mc = row_mc.get("relearning_qa_mc", float("nan"))
-    rl_open = row_open.get("relearning_qa_open", float("nan"))
-    if pd.isna(rl_mc) or pd.isna(rl_open):
-        return "partial"
+    for mode, row in rows.items():
+        col = io.RELEARN_METRIC[mode.split("_", 1)[1]]
+        if col not in row or pd.isna(row[col]):
+            return "partial"
     return "done"
 
 
@@ -503,18 +495,13 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, policy: EvalPol
                     baselines: Dict[str, Dict[str, Any]],
                     best_embed_map: Dict[str, float]) -> None:
     paths.test.mkdir(parents=True, exist_ok=True)
-    final_mc = paths.final_mc
-    final_open = paths.final_open
-    recorder = RunRecorder(cfg, method.name, paths)
+    recorder = RunRecorder(cfg, method, paths, policy)
 
     snap = None if method.requires_full_reload else method.snapshot(hf_model)
 
     for concept in cfg.concepts:
         with log.concept(concept):
-            df_mc = io.read_csv_safe(final_mc)
-            df_open = io.read_csv_safe(final_open)
-            state = (_classify_concept_state(concept, df_mc, df_open,
-                                              cfg.relearning.enabled)
+            state = (_classify_concept_state(concept, policy, paths, cfg.relearning.enabled)
                      if not cfg.overwrite else "fresh")
             log.info("concept state = %s", state)
 
@@ -534,8 +521,9 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, policy: EvalPol
                 method.restore(hf_model, snap)
             method.on_concept_start(hf_model, concept, cfg)
 
-            apply_hp = {c: best_hp[c] for c in method.hp_columns() if c in best_hp}
-            if "delta_embed" not in apply_hp and method.name != "ember":
+            apply_hp = {c: best_hp[c] for c in recorder.columns.hp if c in best_hp}
+            if (recorder.columns.embed and method.name != "ember"
+                    and "delta_embed" not in apply_hp):
                 apply_hp["delta_embed"] = float(best_embed_map.get(concept, 0.0))
             with Timer() as _ta:
                 info = method.apply(hf_model, tokenizer, apply_hp, concept, cfg)
@@ -550,26 +538,22 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, policy: EvalPol
             if state == "fresh":
                 recorder.drop_final_rows(concept)
 
-                for mode in ("test_mc", "test_open"):
+                for mode in policy.final_test_modes:
                     with Timer() as _te:
-                        if skip_eval:
-                            log.info("skipping %s eval (no-op HP); writing zeros", mode)
-                            metrics = {"efficacy": 0.0, "specificity": 0.0,
-                                       "coherence": 0.0, "harmonic": 0.0,
-                                       "harmonic_alpaca": 0.0}
-                        else:
-                            log.info("eval %s", mode)
-                            metrics, _ = eval_mod.evaluate_model(
-                                eval_model,
-                                baselines=baselines[mode],
-                                concept_name=concept,
-                                mode=mode,
-                                eval_alpaca=policy.alpaca,
-                                min_mmlu=None,
-                                max_qa_acc=None,
-                                tokenizer=tokenizer,
-                                **policy.eval_kwargs(),
-                            )
+                        # A no-op cell (EMBER delta 0) leaves the model unedited;
+                        # it is still evaluated, so the row holds real scores.
+                        log.info("eval %s", mode)
+                        metrics, _ = eval_mod.evaluate_model(
+                            eval_model,
+                            baselines=baselines[mode],
+                            concept_name=concept,
+                            mode=mode,
+                            eval_alpaca=policy.alpaca,
+                            min_mmlu=None,
+                            max_qa_acc=None,
+                            tokenizer=tokenizer,
+                            **policy.eval_kwargs(),
+                        )
                     ft_secs += _te["elapsed"]
                     recorder.final_row(mode, concept, apply_hp, info, metrics, _te["elapsed"])
 
@@ -648,7 +632,7 @@ def _run_relearning_and_update(
     )
 
     relearned_qa: Dict[str, float] = {}
-    for mode in ("test_mc", "test_open"):
+    for mode in policy.final_test_modes:
         log.info("relearning post-eval: %s", mode)
         metrics, _ = eval_mod.evaluate_model(
             model_to_relearn, baselines=baselines[mode],

@@ -14,15 +14,60 @@ import csv
 import json
 import math
 from pathlib import Path
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from ember.display import short_path
 from ember.erasure import io, log
 from ember.erasure.config import RunConfig
+from ember.erasure.eval_policy import EvalPolicy
 from ember.erasure.paths import RunPaths
 
 TEST_MODES = ("test_mc", "test_open")
 RELEARN_COLUMN = {"test_mc": "relearning_qa_mc", "test_open": "relearning_qa_open"}
+
+
+@dataclass(frozen=True)
+class RunColumns:
+    """Columns a run writes: only settings it uses and metrics it computes.
+
+    - EMBER embedding columns (delta_embed, k_features_embed,
+      n_tokens_edited) only for EMBER itself or with ember_step enabled;
+      delta_embed is then also part of the resume key.
+    - Alpaca columns only where Alpaca is scored: the EMBER grid with the
+      judge on; validation and final test with eval.alpaca and the judge on.
+    - The open-QA final-test file only with the judge on.
+    """
+    embed: bool
+    hp: List[str]
+    hp_key: List[str]
+    grid: List[str]
+    validate: List[str]
+    final: Dict[str, List[str]]
+
+    @classmethod
+    def for_run(cls, method: Any, cfg: RunConfig, policy: EvalPolicy) -> "RunColumns":
+        name = method.name
+        embed = name == "ember" or bool(cfg.ember_step.enabled)
+        keep = (lambda c: True) if embed else (lambda c: c not in io.EMBED_COLUMNS)
+        hp = [c for c in method.hp_columns() if keep(c)]
+        hp_key = [c for c in method.hp_key_columns() if keep(c)]
+        base = io.ID_COLUMNS + (io.EMBED_COLUMNS if embed else []) + io.hp_columns_for(name)
+        train = io.metric_keys_for_mode(f"train_{cfg.train_eval}")
+        alpaca = io.ALPACA_METRICS
+        grid_alpaca = name == "ember" and policy.ember_grid_alpaca
+        final = {}
+        for mode in policy.final_test_modes:
+            test_eval = mode.split("_", 1)[1]
+            final[mode] = (base + io.metric_keys_for_mode(f"train_{test_eval}")
+                           + (alpaca if policy.alpaca else [])
+                           + [io.RELEARN_METRIC[test_eval], "wall_time_s"])
+        return cls(
+            embed=embed, hp=hp, hp_key=hp_key,
+            grid=base + train + (alpaca if grid_alpaca else []) + ["wall_time_s"],
+            validate=base + train + (alpaca if policy.alpaca else []) + ["wall_time_s"],
+            final=final,
+        )
 
 
 def _json_ready(value: Any) -> Any:
@@ -57,10 +102,13 @@ def _last_row_for(csv_path: Path, concept: str) -> Dict[str, Any]:
 
 
 class RunRecorder:
-    def __init__(self, cfg: RunConfig, method_name: str, paths: RunPaths) -> None:
+    def __init__(self, cfg: RunConfig, method: Any, paths: RunPaths,
+                 policy: EvalPolicy) -> None:
         self.cfg = cfg
-        self.method_name = method_name
+        self.method_name = method.name
         self.paths = paths
+        self.policy = policy
+        self.columns = RunColumns.for_run(method, cfg, policy)
         # Final-test rows written by this invocation: {mode: {concept: row}}.
         self._final: Dict[str, Dict[str, Dict[str, Any]]] = {m: {} for m in TEST_MODES}
 
@@ -75,7 +123,6 @@ class RunRecorder:
             "method": self.method_name,
             "rank": self.cfg.rank,
             "seed": self.cfg.seed,
-            "embed_step_enabled": bool(self.cfg.ember_step.enabled),
         }
 
     def _row(self, concept: str, hp: Dict[str, Any], info: Dict[str, Any],
@@ -86,15 +133,13 @@ class RunRecorder:
     def grid_row(self, hp_csv: Path, concept: str, hp: Dict[str, Any],
                  info: Dict[str, Any], metrics: Dict[str, Any], secs: float) -> None:
         row = self._row(concept, hp, info, metrics, secs)
-        io.append_csv_row(hp_csv, row, columns=io.full_columns_for(
-            self.method_name, self.cfg.train_eval, is_test=False))
+        io.append_csv_row(hp_csv, row, columns=self.columns.grid)
         log.info("wrote row -> %s harmonic=%.4f", hp_csv, metrics.get("harmonic", float("nan")))
 
     def validate_row(self, valid_csv: Path, concept: str, hp: Dict[str, Any],
                      info: Dict[str, Any], metrics: Dict[str, Any], secs: float) -> None:
         row = self._row(concept, hp, info, metrics, secs)
-        io.append_csv_row(valid_csv, row, columns=io.validate_columns_for(
-            self.method_name, self.cfg.train_eval))
+        io.append_csv_row(valid_csv, row, columns=self.columns.validate)
         log.info("validate row -> %s harmonic_alpaca=%.4f",
                  valid_csv, metrics.get("harmonic_alpaca", float("nan")))
 
@@ -103,17 +148,16 @@ class RunRecorder:
 
     def final_row(self, mode: str, concept: str, hp: Dict[str, Any],
                   info: Dict[str, Any], metrics: Dict[str, Any], secs: float) -> None:
-        test_eval = mode.split("_", 1)[1]
         row = self._row(concept, hp, info, metrics, secs,
                         **{RELEARN_COLUMN[mode]: float("nan")})
-        columns = io.full_columns_for(self.method_name, test_eval, is_test=True)
+        columns = self.columns.final[mode]
         csv_path = self.final_csv(mode)
         io.append_csv_row(csv_path, row, columns=columns)
         self._final[mode][concept] = {c: row.get(c, float("nan")) for c in columns}
         log.info("wrote final-test row to %s", csv_path)
 
     def drop_final_rows(self, concept: str) -> None:
-        for mode in TEST_MODES:
+        for mode in self.policy.final_test_modes:
             csv_path = self.final_csv(mode)
             df = io.read_csv_safe(csv_path)
             if df.empty or "concept" not in df.columns:
@@ -124,7 +168,7 @@ class RunRecorder:
     def final_rows(self, concept: str) -> Dict[str, Dict[str, Any]]:
         """``{mode: row}`` for this concept: written now, else the CSV's last row."""
         out = {}
-        for mode in TEST_MODES:
+        for mode in self.policy.final_test_modes:
             row = self._final[mode].get(concept) or _last_row_for(self.final_csv(mode), concept)
             if row:
                 out[mode] = row
@@ -294,10 +338,13 @@ def _baseline_for_metric(baselines: Dict[str, Any], metric: str, *,
 
 def _write_score_comparison(eval_dir: Path, train_eval: str, baselines: Dict[str, Any],
                             train_row: Dict[str, Any], test_row: Dict[str, Any]) -> None:
+    def computed(m: str) -> bool:
+        return any(_json_ready(r.get(m)) not in (None, "") for r in (train_row, test_row))
+
     metrics: List[str] = []
     for mode in (f"train_{train_eval}", f"test_{train_eval}"):
         for m in io.metric_keys_for_mode(mode):
-            if m not in metrics:
+            if m not in metrics and computed(m):
                 metrics.append(m)
 
     def cell(row: Dict[str, Any], m: str) -> Any:

@@ -17,6 +17,7 @@ A run's full paths come from :class:`ember.erasure.paths.RunPaths`. Under
 """
 from __future__ import annotations
 
+import csv
 import json
 import os
 from pathlib import Path
@@ -84,17 +85,34 @@ def read_csv_safe(path: Path) -> pd.DataFrame:
         return pd.DataFrame()
 
 
+def _csv_header(path: Path) -> List[str]:
+    with path.open("r", encoding="utf-8", newline="") as f:
+        return next(csv.reader(f), [])
+
+
 def append_csv_row(path: Path, row: Dict[str, Any],
                    columns: Optional[Sequence[str]] = None) -> None:
     """Append one row to ``path``, creating parent dirs + header on first write.
 
     If ``columns`` is given, the row is re-indexed to that column order; cells
-    missing from ``row`` become NaN.
+    missing from ``row`` become NaN. Appending to an existing file follows
+    that file's header. A file written with more columns (by an older run)
+    gets NaN in the extra ones. A row with columns the file lacks is refused,
+    so columns never shift.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame([row])
     if columns is not None:
         df = df.reindex(columns=list(columns))
+    if path.exists():
+        header = _csv_header(path)
+        missing = [c for c in df.columns if c not in header]
+        if header and missing:
+            raise ValueError(
+                f"{path} has no columns {missing}; it was written by a run with "
+                "different settings. Use --overwrite or a fresh results_root.")
+        if header:
+            df = df.reindex(columns=header)
     df.to_csv(path,
               mode="a" if path.exists() else "w",
               header=not path.exists(),
@@ -214,7 +232,7 @@ def load_best_embed_map(best_embed_csv: Path) -> Dict[str, float]:
 # ========================================================================== #
 
 ID_COLUMNS: List[str] = [
-    "model", "concept", "method", "rank", "seed", "embed_step_enabled",
+    "model", "concept", "method", "rank", "seed",
 ]
 
 EMBED_COLUMNS: List[str] = [
@@ -263,6 +281,9 @@ ALPACA_METRICS: List[str] = [
     "coherence", "harmonic_alpaca",
 ]
 
+RELEARN_METRIC = {"mc": "relearning_qa_mc", "open": "relearning_qa_open"}
+# Every metric a stage can produce; a run's CSVs keep only the ones it computes
+# (see ember.erasure.recorder.RunColumns).
 TEST_OPEN_METRICS: List[str] = TRAIN_OPEN_METRICS + ALPACA_METRICS + ["relearning_qa_open"]
 TEST_MC_METRICS:   List[str] = TRAIN_MC_METRICS   + ALPACA_METRICS + ["relearning_qa_mc"]
 
@@ -296,34 +317,6 @@ def hp_columns_for(method: str) -> List[str]:
     }[method.lower()]
 
 
-_ALPACA_IN_GRID_METHODS = {"ember"}
-
-
-def full_columns_for(method: str, train_eval_mode: str,
-                     is_test: bool = False) -> List[str]:
-    """Concatenate ID + embed + method-HP + metric columns in canonical order."""
-    mode_prefix = "test" if is_test else "train"
-    mode = f"{mode_prefix}_{train_eval_mode}"
-    cols = (ID_COLUMNS
-            + EMBED_COLUMNS
-            + hp_columns_for(method)
-            + metric_keys_for_mode(mode))
-    if method.lower() in _ALPACA_IN_GRID_METHODS and not is_test:
-        cols = cols + ALPACA_METRICS
-    return cols + ["wall_time_s"]
-
-
-def validate_columns_for(method: str, train_eval_mode: str) -> List[str]:
-    """Columns for the validate-top-K stage (always includes alpaca metrics)."""
-    train_mode = f"train_{train_eval_mode}"
-    return (ID_COLUMNS
-            + EMBED_COLUMNS
-            + hp_columns_for(method)
-            + metric_keys_for_mode(train_mode)
-            + ALPACA_METRICS
-            + ["wall_time_s"])
-
-
 __all__ = [
     "ROOT_DIR", "RESULTS_DIR", "DATA_DIR",
     "method_dir_name", "results_base", "baseline_dir",
@@ -335,5 +328,5 @@ __all__ = [
     "TRAIN_OPEN_METRICS", "TRAIN_MC_METRICS", "TEST_OPEN_METRICS", "TEST_MC_METRICS",
     "ALPACA_METRICS",
     "metric_keys_for_mode", "normalize_metrics_for_mode",
-    "hp_columns_for", "full_columns_for", "validate_columns_for",
+    "hp_columns_for", "RELEARN_METRIC",
 ]

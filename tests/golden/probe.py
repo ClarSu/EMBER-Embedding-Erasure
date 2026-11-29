@@ -100,8 +100,9 @@ def observe(config_path: str) -> Dict[str, Any]:
     # RunConfig.validate() only checks that a Gemini key is *set* for open-QA
     # configs; nothing here calls Gemini.
     os.environ.setdefault("GOOGLE_API_KEY", "golden-fixture-placeholder")
-    from ember.erasure import io
+    from ember.erasure.eval_policy import EvalPolicy
     from ember.erasure.paths import RunPaths
+    from ember.erasure.recorder import RunColumns
     from ember.erasure.config import load_yaml
     import ember.erasure.methods  # noqa: F401  (registers methods)
     from ember.erasure.methods.base import get
@@ -113,13 +114,14 @@ def observe(config_path: str) -> Dict[str, Any]:
     cfg.validate()
     method = get(cfg.method)
 
+    run_columns = RunColumns.for_run(method, cfg, EvalPolicy.from_config(cfg))
     cells = [dict(c) for c in method.enumerate_hps(cfg)]
-    key_cols = method.hp_key_columns()
+    key_cols = run_columns.hp_key
     keys = []
     for c in cells:
         hp = dict(c)
-        if method.name != "ember" and "delta_embed" not in hp:
-            hp["delta_embed"] = 0.0  # as the pipeline does with the EMBER step off
+        if run_columns.embed and method.name != "ember" and "delta_embed" not in hp:
+            hp["delta_embed"] = 0.0  # placeholder for the EMBER step's per-concept delta
         keys.append(list(_hp_key(hp, key_cols)))
 
     run_paths = RunPaths.from_config(cfg)
@@ -132,9 +134,9 @@ def observe(config_path: str) -> Dict[str, Any]:
         "ember_cache": _rel(run_paths.ember_cache),
     }
     columns = {
-        "grid": io.full_columns_for(method.name, cfg.train_eval, is_test=False),
-        "validate": io.validate_columns_for(method.name, cfg.train_eval),
-        "final_test": io.full_columns_for(method.name, cfg.train_eval, is_test=True),
+        "grid": run_columns.grid,
+        "validate": run_columns.validate,
+        "final_test": run_columns.final,
         "hp_key": list(key_cols),
     }
     return _jsonable({
