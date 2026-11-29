@@ -149,6 +149,19 @@ Output files hold only what the run computed:
 - **Open-QA final test:** with `--skip-llm-judge`, `final_test_open.csv` is not written,
   because open-QA answers need the judge.
 
+**Raw generations.** With `eval.save_generations: true`, the default, the final test
+saves every multiple-choice answer the model generated. The files are written to
+`test_<mode>/<concept>/` and copied into the checkpoint's `evaluation/` folder:
+- `generations_final_test_mc.jsonl`: the final MC pass (MMLU, QA, similar-domain).
+- `generations_relearning_qa_mc.jsonl`: the post-relearning MC evaluation (QA and
+  similar-domain).
+
+Each line has `set`, `question_id`, `raw` (the generated text), `parsed` (the letter
+found, or null), `correct_letter`, `valid` and `correct`. The counts of `valid` and
+`correct` reproduce the CSV's accuracy and invalid-rate columns. A pass that didn't run
+writes no file. The grid and validation stages don't save generations. Each concept
+adds about 150 KB plus 20 KB, the same for Gemma and Llama.
+
 ### Reproducing selected cells
 
 `configs/reproduce/selected_hyperparameters.yaml` holds the selected cell for every

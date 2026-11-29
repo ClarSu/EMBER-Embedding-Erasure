@@ -117,6 +117,8 @@
  "paths": {
   "checkpoint_dir": "unlearned_checkpoints/pisces/meta-llama_Llama-3.1-8B-Instruct/Golf",
   "ember_cache": "results/ember/meta-llama_Llama-3.1-8B-Instruct/rank200/seed42/train_mc/best_embed.csv",
+  "generations_final_test_mc": "results/pisces/meta-llama_Llama-3.1-8B-Instruct/rank200/seed42/test_mc/Golf/generations_final_test_mc.jsonl",
+  "generations_relearning_qa_mc": "results/pisces/meta-llama_Llama-3.1-8B-Instruct/rank200/seed42/test_mc/Golf/generations_relearning_qa_mc.jsonl",
   "relearning_csv": "results/pisces/meta-llama_Llama-3.1-8B-Instruct/rank200/seed42/test_mc/Golf/relearning.csv",
   "run_root": "results/pisces/meta-llama_Llama-3.1-8B-Instruct/rank200/seed42",
   "test_dir": "results/pisces/meta-llama_Llama-3.1-8B-Instruct/rank200/seed42/test_mc",
@@ -151,6 +153,7 @@
    "alpaca_batch_size": 75,
    "max_qa_acc": 0.6,
    "min_mmlu": 0.7,
+   "save_generations": true,
    "skip_llm_judge": false
   },
   "feature_selection": {

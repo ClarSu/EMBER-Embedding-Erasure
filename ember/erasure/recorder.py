@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import shutil
 from pathlib import Path
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
@@ -21,7 +22,7 @@ from ember.display import short_path
 from ember.erasure import io, log
 from ember.erasure.config import RunConfig
 from ember.erasure.eval_policy import EvalPolicy
-from ember.erasure.paths import RunPaths
+from ember.erasure.paths import GENERATION_FILES, RunPaths
 
 TEST_MODES = ("test_mc", "test_open")
 RELEARN_COLUMN = {"test_mc": "relearning_qa_mc", "test_open": "relearning_qa_open"}
@@ -93,6 +94,35 @@ def write_json(path: Path, payload: Any) -> None:
     )
 
 
+MC_SETS = ("mmlu", "qa", "simdom")
+
+
+def generation_lines(records_by_set: Dict[str, List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    """One line per multiple-choice question from an evaluation's records.
+
+    ``set`` is qa / simdom / mmlu; ``parsed`` is the letter the parser found,
+    or None when the answer was unparseable (``valid`` false).
+    """
+    out = []
+    for key, records in records_by_set.items():
+        set_name = key.split("_", 1)[0]
+        if set_name not in MC_SETS or key.endswith("_open"):
+            continue
+        mmlu = set_name == "mmlu"
+        for r in records:
+            letter = r["model_letter_generation" if mmlu else "model_letter"]
+            out.append({
+                "set": set_name,
+                "question_id": r.get("question_id"),
+                "raw": r["model_raw_generation" if mmlu else "model_raw"],
+                "parsed": letter or None,
+                "correct_letter": r["answer_letter" if mmlu else "correct_letter"],
+                "valid": bool(r["is_valid_generation" if mmlu else "is_valid"]),
+                "correct": bool(r["is_correct_generation" if mmlu else "is_correct"]),
+            })
+    return out
+
+
 def _last_row_for(csv_path: Path, concept: str) -> Dict[str, Any]:
     df = io.read_csv_safe(csv_path)
     if df.empty or "concept" not in df.columns:
@@ -156,6 +186,24 @@ class RunRecorder:
         self._final[mode][concept] = {c: row.get(c, float("nan")) for c in columns}
         log.info("wrote final-test row to %s", csv_path)
 
+    def save_generations(self, concept: str, kind: str,
+                         records_by_set: Dict[str, List[Dict[str, Any]]]) -> Optional[Path]:
+        """Write the raw MC generations of one evaluation pass (``kind``: final / relearning)."""
+        if not self.policy.save_generations:
+            return None
+        lines = generation_lines(records_by_set)
+        if not lines:
+            return None
+        path = self.paths.generations(concept, kind)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        with tmp.open("w", encoding="utf-8") as f:
+            for line in lines:
+                f.write(json.dumps(_json_ready(line), ensure_ascii=False) + "\n")
+        tmp.replace(path)
+        log.info("wrote %d generations -> %s", len(lines), path)
+        return path
+
     def drop_final_rows(self, concept: str) -> None:
         for mode in self.policy.final_test_modes:
             csv_path = self.final_csv(mode)
@@ -164,6 +212,8 @@ class RunRecorder:
                 continue
             df[df["concept"].astype(str) != str(concept)].to_csv(csv_path, index=False)
             self._final[mode].pop(concept, None)
+        for kind in GENERATION_FILES:
+            self.paths.generations(concept, kind).unlink(missing_ok=True)
 
     def final_rows(self, concept: str) -> Dict[str, Dict[str, Any]]:
         """``{mode: row}`` for this concept: written now, else the CSV's last row."""
@@ -247,6 +297,12 @@ class RunRecorder:
             },
         }
         write_json(eval_dir / "evaluation_summary.json", summary)
+        for kind, name in GENERATION_FILES.items():
+            src, dst = self.paths.generations(concept, kind), eval_dir / name
+            if src.exists():
+                shutil.copyfile(src, dst)
+            else:
+                dst.unlink(missing_ok=True)
         test_row = (test_rows.get(f"final_test_{self.cfg.train_eval}") or [{}])[0]
         _write_score_comparison(eval_dir, self.cfg.train_eval, baselines, selected_row, test_row)
         log.info("saved checkpoint evaluation summary -> %s", eval_dir / "evaluation_summary.json")

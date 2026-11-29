@@ -2318,6 +2318,8 @@
  "paths": {
   "checkpoint_dir": "unlearned_checkpoints/rmu_ef/google_gemma-2-2b-it/Golf",
   "ember_cache": "results/ember/google_gemma-2-2b-it/rank100/seed42/train_mc/best_embed.csv",
+  "generations_final_test_mc": "results/rmu_ef/google_gemma-2-2b-it/rank100/seed42/test_mc/Golf/generations_final_test_mc.jsonl",
+  "generations_relearning_qa_mc": "results/rmu_ef/google_gemma-2-2b-it/rank100/seed42/test_mc/Golf/generations_relearning_qa_mc.jsonl",
   "relearning_csv": "results/rmu_ef/google_gemma-2-2b-it/rank100/seed42/test_mc/Golf/relearning.csv",
   "run_root": "results/rmu_ef/google_gemma-2-2b-it/rank100/seed42",
   "test_dir": "results/rmu_ef/google_gemma-2-2b-it/rank100/seed42/test_mc",
@@ -2350,6 +2352,7 @@
    "alpaca_batch_size": null,
    "max_qa_acc": 0.6,
    "min_mmlu": 0.7,
+   "save_generations": true,
    "skip_llm_judge": false
   },
   "feature_selection": {

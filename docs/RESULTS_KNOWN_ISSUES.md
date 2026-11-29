@@ -72,7 +72,7 @@ Commit `fd83d09` (LoRA batch size 8 → 4) is one possible cause for the CRISP r
 
 **Which results.** The four above. Other Llama results may be affected too.
 
-**Status.** Cause unknown. The next diagnostic is to re-generate answers from the stored checkpoints (needs a GPU), which is on hold.
+**Status.** Cause unknown. The next diagnostic is to re-generate answers from the stored checkpoints (needs a GPU), which is on hold. New runs save the raw multiple-choice generations of the final test and of the post-relearning evaluation (`generations_*_mc.jsonl`, see the README), so this can be checked without a GPU re-run. Stored results don't have them.
 
 ## 4. Open question: the 4-token answer budget for multiple-choice evaluation
 
@@ -80,7 +80,7 @@ Commit `fd83d09` (LoRA batch size 8 → 4) is one possible cause for the CRISP r
 
 **Which results.** Every multiple-choice metric, especially the invalid rates behind entries 2 and 3.
 
-**Status.** Open evaluation-protocol question. No change has been made.
+**Status.** Open evaluation-protocol question. No change has been made. New runs save the raw multiple-choice generations of the final test and of the post-relearning evaluation (`generations_*_mc.jsonl`, see the README), so this can be checked without a GPU re-run. Stored results don't have them.
 
 ## 5. `REPRODUCE_MANIFEST` was ignored
 

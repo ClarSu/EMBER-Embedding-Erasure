@@ -7,6 +7,7 @@ Layout::
         train_<mode>/<concept_safe>/{hps,top_hps,top_hps_valid}.csv
         test_<mode>/final_test_{mc,open}.csv
         test_<mode>/<concept_safe>/relearning.csv
+        test_<mode>/<concept_safe>/generations_{final_test,relearning_qa}_mc.jsonl
     <checkpoint.root>/<method[_ef]>/<model_safe>/<concept_safe>/   checkpoint(concept)
 
 ``results_base`` is ``results/`` unless the config sets ``results_root``.
@@ -30,6 +31,12 @@ from ember.utils import _safe_concept, _safe_model_name
 def _under_repo(root: str) -> Path:
     p = Path(root)
     return p if p.is_absolute() else io.ROOT_DIR / p
+
+
+GENERATION_FILES = {
+    "final": "generations_final_test_mc.jsonl",
+    "relearning": "generations_relearning_qa_mc.jsonl",
+}
 
 
 @dataclass(frozen=True)
@@ -75,8 +82,12 @@ class RunPaths:
     def final_open(self) -> Path:
         return self.test / "final_test_open.csv"
 
+    def generations(self, concept: str, kind: str) -> Path:
+        """Raw MC generations of the final test (``kind="final"``) or post-relearning eval."""
+        return self.test_concept(concept) / GENERATION_FILES[kind]
+
     def checkpoint(self, concept: str) -> Path:
         return self.checkpoint_base / _safe_concept(concept)
 
 
-__all__ = ["RunPaths"]
+__all__ = ["GENERATION_FILES", "RunPaths"]

@@ -114,6 +114,9 @@ class EvalConfig:
     max_qa_acc: float = 0.6
     alpaca_batch_size: Optional[int] = None
     skip_llm_judge: bool = False
+    # Write the raw multiple-choice generations of the final test and of the
+    # post-relearning eval (generations_*.jsonl) next to the final-test CSVs.
+    save_generations: bool = True
 
 
 @dataclass

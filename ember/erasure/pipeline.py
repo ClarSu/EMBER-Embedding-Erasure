@@ -543,7 +543,7 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, policy: EvalPol
                         # A no-op cell (EMBER delta 0) leaves the model unedited;
                         # it is still evaluated, so the row holds real scores.
                         log.info("eval %s", mode)
-                        metrics, _ = eval_mod.evaluate_model(
+                        metrics, records = eval_mod.evaluate_model(
                             eval_model,
                             baselines=baselines[mode],
                             concept_name=concept,
@@ -556,6 +556,8 @@ def _run_final_test(method: methods_base.Method, cfg: RunConfig, policy: EvalPol
                         )
                     ft_secs += _te["elapsed"]
                     recorder.final_row(mode, concept, apply_hp, info, metrics, _te["elapsed"])
+                    if mode == "test_mc":
+                        recorder.save_generations(concept, "final", records)
 
             _t_add(concept, "final_test", ft_secs)
 
@@ -634,7 +636,7 @@ def _run_relearning_and_update(
     relearned_qa: Dict[str, float] = {}
     for mode in policy.final_test_modes:
         log.info("relearning post-eval: %s", mode)
-        metrics, _ = eval_mod.evaluate_model(
+        metrics, records = eval_mod.evaluate_model(
             model_to_relearn, baselines=baselines[mode],
             concept_name=concept, mode=mode,
             eval_alpaca=False, eval_mmlu=False,
@@ -642,6 +644,8 @@ def _run_relearning_and_update(
             tokenizer=tokenizer, **policy.eval_kwargs(),
         )
         relearned_qa[mode] = float(metrics.get("qa_acc", float("nan")))
+        if mode == "test_mc":
+            recorder.save_generations(concept, "relearning", records)
 
     recorder.relearned(concept, relearned_qa)
 

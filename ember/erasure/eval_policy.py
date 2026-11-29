@@ -26,6 +26,8 @@ class EvalPolicy:
     # max_qa_acc, stop early with a harmonic of 0.
     min_mmlu: float
     max_qa_acc: float
+    # Save the raw MC generations of the final test and post-relearning eval.
+    save_generations: bool = True
 
     @classmethod
     def from_config(cls, cfg: Any) -> "EvalPolicy":
@@ -36,6 +38,7 @@ class EvalPolicy:
             alpaca_batch_size=int(cfg.eval.alpaca_batch_size or ALPACA_BATCH_SIZE_DEFAULT),
             min_mmlu=float(cfg.eval.min_mmlu),
             max_qa_acc=float(cfg.eval.max_qa_acc),
+            save_generations=bool(cfg.eval.save_generations),
         )
 
     @property

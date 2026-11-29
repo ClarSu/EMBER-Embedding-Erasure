@@ -145,6 +145,8 @@ def observe(config_path: str) -> Dict[str, Any]:
         "relearning_csv": _rel(run_paths.relearning_csv(REFERENCE_CONCEPT)),
         "checkpoint_dir": _rel(run_paths.checkpoint(REFERENCE_CONCEPT)),
         "ember_cache": _rel(run_paths.ember_cache),
+        "generations_final_test_mc": _rel(run_paths.generations(REFERENCE_CONCEPT, "final")),
+        "generations_relearning_qa_mc": _rel(run_paths.generations(REFERENCE_CONCEPT, "relearning")),
     }
     columns = {
         "grid": run_columns.grid,

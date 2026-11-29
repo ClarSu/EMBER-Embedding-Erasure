@@ -404,6 +404,8 @@
  "paths": {
   "checkpoint_dir": "unlearned_checkpoints_snmf_down/snmf/Qwen_Qwen3.5-2B/Golf",
   "ember_cache": "unlearned_checkpoints_snmf_down/ember/Qwen_Qwen3.5-2B/rank100/seed42/train_mc/best_embed.csv",
+  "generations_final_test_mc": "unlearned_checkpoints_snmf_down/snmf/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/generations_final_test_mc.jsonl",
+  "generations_relearning_qa_mc": "unlearned_checkpoints_snmf_down/snmf/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/generations_relearning_qa_mc.jsonl",
   "relearning_csv": "unlearned_checkpoints_snmf_down/snmf/Qwen_Qwen3.5-2B/rank100/seed42/test_mc/Golf/relearning.csv",
   "run_root": "unlearned_checkpoints_snmf_down/snmf/Qwen_Qwen3.5-2B/rank100/seed42",
   "test_dir": "unlearned_checkpoints_snmf_down/snmf/Qwen_Qwen3.5-2B/rank100/seed42/test_mc",
@@ -438,6 +440,7 @@
    "alpaca_batch_size": null,
    "max_qa_acc": 0.6,
    "min_mmlu": 0.7,
+   "save_generations": true,
    "skip_llm_judge": false
   },
   "feature_selection": {

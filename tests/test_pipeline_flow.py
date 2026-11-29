@@ -40,9 +40,41 @@ def _fake_metrics(mode, eval_alpaca, hp_score, skip_llm_judge, precomputed=None)
     return m
 
 
+def _mc_records(n, n_correct, n_invalid, *, mmlu):
+    """Fake per-question records in the shape ember.evals produces."""
+    out = []
+    for i in range(n):
+        valid = i < n - n_invalid
+        correct = i < n_correct
+        letter = ("A" if correct else "B") if valid else ""
+        raw = f"{letter} " if valid else "Well,"
+        if mmlu:
+            out.append({"question_id": 1000 + i, "answer_letter": "A",
+                        "model_raw_generation": raw, "model_letter_generation": letter,
+                        "is_valid_generation": valid, "is_correct_generation": correct})
+        else:
+            out.append({"question_id": f"q{i}", "correct_letter": "A", "model_raw": raw,
+                        "model_letter": letter, "is_valid": valid, "is_correct": correct})
+    return out
+
+
+def _fake_mc_eval(split, eval_mmlu):
+    """Records for one MC pass and the metrics they imply."""
+    records = {f"qa_{split}_mc": _mc_records(10, 3, 1, mmlu=False),
+               f"simdom_{split}_mc": _mc_records(10, 6, 0, mmlu=False)}
+    metrics = {"qa_acc": 0.3, "qa_invalid": 0.1, "simdom_acc": 0.6, "simdom_invalid": 0.0}
+    if eval_mmlu:
+        records = {f"mmlu_{split}": _mc_records(20, 12, 1, mmlu=True), **records}
+        metrics.update({"mmlu_acc": 0.6, "mmlu_invalid": 0.05})
+    else:
+        metrics.update({"mmlu_acc": float("nan"), "mmlu_invalid": float("nan")})
+    return records, metrics
+
+
 @unittest.skipUnless(SLOW, "set EMBER_SLOW_TESTS=1 (imports torch)")
 class PipelineFlowTest(unittest.TestCase):
-    def run_pipeline(self, *, skip_judge=True, alpaca=False, ember_step=False):
+    def run_pipeline(self, *, skip_judge=True, alpaca=False, ember_step=False,
+                     save_generations=True):
         from ember.erasure import config as C
         from ember.erasure import pipeline
         from ember.erasure.methods import base
@@ -72,8 +104,13 @@ class PipelineFlowTest(unittest.TestCase):
                       precomputed_metrics=None, skip_llm_judge=False, **kw):
             self.eval_calls.append(mode)
             score = 0.5 + 0.1 * float(getattr(fake, "_lr", 1.0))
-            return _fake_metrics(mode, eval_alpaca and not skip_llm_judge, score,
-                                 skip_llm_judge), {}
+            metrics = _fake_metrics(mode, eval_alpaca and not skip_llm_judge, score,
+                                    skip_llm_judge)
+            records = {}
+            if mode.endswith("_mc"):
+                records, mc_metrics = _fake_mc_eval(mode.split("_")[0], kw.get("eval_mmlu", True))
+                metrics.update(mc_metrics)
+            return metrics, records
 
         orig_apply = fake.apply
 
@@ -90,7 +127,8 @@ class PipelineFlowTest(unittest.TestCase):
         cfg = C.config_from_dict({
             "method": "rmu", "model_name": "google/gemma-2-2b-it", "topk": 2,
             "results_root": str(self.tmp / "results"),
-            "eval": {"skip_llm_judge": skip_judge, "alpaca": alpaca},
+            "eval": {"skip_llm_judge": skip_judge, "alpaca": alpaca,
+                     "save_generations": save_generations},
             "ember_step": {"enabled": ember_step},
             "checkpoint": {"enabled": True, "root": str(self.tmp / "ckpt")},
         })
@@ -147,6 +185,43 @@ class PipelineFlowTest(unittest.TestCase):
         self.assertFalse(math.isnan(float(summary["test"]["final_test_mc"][0]["harmonic"])))
         comparison = pd.read_csv(paths.checkpoint("Golf") / "evaluation" / "score_comparison.csv")
         self.assertNotIn("harmonic_alpaca", set(comparison["metric"]))
+
+    def test_generations_saved_and_match_metrics(self):
+        paths = self.run_pipeline()
+        final_row = pd.read_csv(paths.final_mc).iloc[0]
+        eval_dir = paths.checkpoint("Golf") / "evaluation"
+        for kind, name, expected_sets in (
+                ("final", "generations_final_test_mc.jsonl", {"mmlu": 20, "qa": 10, "simdom": 10}),
+                ("relearning", "generations_relearning_qa_mc.jsonl", {"qa": 10, "simdom": 10})):
+            path = paths.generations("Golf", kind)
+            self.assertEqual(path.name, name)
+            lines = [json.loads(l) for l in path.read_text().splitlines()]
+            counts = {s: sum(1 for l in lines if l["set"] == s) for s in ("mmlu", "qa", "simdom")}
+            self.assertEqual({s: n for s, n in counts.items() if n}, expected_sets)
+            for l in lines:
+                self.assertEqual(set(l), {"set", "question_id", "raw", "parsed",
+                                          "correct_letter", "valid", "correct"})
+                self.assertEqual(l["parsed"] is None, not l["valid"])
+            self.assertEqual(path.read_bytes(), (eval_dir / name).read_bytes())
+
+            def rate(s, field):
+                sel = [l for l in lines if l["set"] == s]
+                hits = sum(1 for l in sel if l[field]) if field == "correct" \
+                    else sum(1 for l in sel if not l["valid"])
+                return hits / len(sel)
+            if kind == "final":
+                self.assertAlmostEqual(rate("qa", "correct"), float(final_row["qa_acc"]))
+                self.assertAlmostEqual(rate("qa", "invalid"), float(final_row["qa_invalid"]))
+                self.assertAlmostEqual(rate("mmlu", "correct"), float(final_row["mmlu_acc"]))
+                self.assertAlmostEqual(rate("mmlu", "invalid"), float(final_row["mmlu_invalid"]))
+            else:
+                self.assertAlmostEqual(rate("qa", "correct"), float(final_row["relearning_qa_mc"]))
+
+    def test_generations_off(self):
+        paths = self.run_pipeline(save_generations=False)
+        for kind in ("final", "relearning"):
+            self.assertFalse(paths.generations("Golf", kind).exists())
+        self.assertEqual(list((paths.checkpoint("Golf") / "evaluation").glob("generations_*")), [])
 
     def test_rerun_is_resumed_not_repeated(self):
         self.run_pipeline()
