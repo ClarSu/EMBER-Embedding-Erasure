@@ -10,16 +10,12 @@ concept finishes training; only new files are committed.
 
 Model repos (used when ``--repo-name`` / ``--repo-id`` are omitted):
 
-    Qwen_Qwen3.5-2B           -> shirasko/qwen-snmf-features
-    Qwen_Qwen2.5-3B-Instruct  -> shirasko/qwen2.5-snmf-features
+    Qwen_Qwen3.5-2B  -> shirasko/qwen-snmf-features
 
 Example:
 
     python scripts/upload_mf_outputs.py --username shirasko --public \\
         --models Qwen_Qwen3.5-2B
-
-    python scripts/upload_mf_outputs.py --username shirasko --public \\
-        --models Qwen_Qwen2.5-3B-Instruct
 
     python scripts/upload_mf_outputs.py --username shirasko --dry-run \\
         --models Qwen_Qwen3.5-2B
@@ -30,9 +26,6 @@ Download:
     snapshot_download(repo_id="shirasko/qwen-snmf-features", repo_type="dataset",
                       local_dir="mf_outputs",
                       allow_patterns=["Qwen_Qwen3.5-2B/**"])
-    snapshot_download(repo_id="shirasko/qwen2.5-snmf-features", repo_type="dataset",
-                      local_dir="mf_outputs",
-                      allow_patterns=["Qwen_Qwen2.5-3B-Instruct/**"])
 """
 from __future__ import annotations
 
@@ -54,7 +47,6 @@ COMMIT_BATCH = 32
 DEFAULT_MODEL = "Qwen_Qwen3.5-2B"
 MODEL_REPOS = {
     "Qwen_Qwen3.5-2B": "qwen-snmf-features",
-    "Qwen_Qwen2.5-3B-Instruct": "qwen2.5-snmf-features",
 }
 README_SPECS = {
     "Qwen_Qwen3.5-2B": {
@@ -62,14 +54,6 @@ README_SPECS = {
         "hf_model": "Qwen/Qwen3.5-2B",
         "tag": "qwen3.5",
         "config_name": "qwen",
-        "sibling": ("Qwen/Qwen2.5-3B-Instruct", "shirasko/qwen2.5-snmf-features"),
-    },
-    "Qwen_Qwen2.5-3B-Instruct": {
-        "pretty_name": "Qwen2.5 SNMF features for unlearning",
-        "hf_model": "Qwen/Qwen2.5-3B-Instruct",
-        "tag": "qwen2.5",
-        "config_name": "qwen25",
-        "sibling": ("Qwen/Qwen3.5-2B", "shirasko/qwen-snmf-features"),
     },
 }
 
@@ -151,7 +135,6 @@ def resolve_repo_id(username: str, repo_id: str | None, repo_name: str | None,
 def dataset_readme(repo_id: str, models: list[str] | None) -> str:
     model_dir = (models[0] if models and len(models) == 1 else DEFAULT_MODEL)
     spec = README_SPECS.get(model_dir, README_SPECS[DEFAULT_MODEL])
-    sibling_model, sibling_repo = spec["sibling"]
     title = spec["pretty_name"]
     return f"""---
 license: mit
@@ -180,8 +163,6 @@ MLP Semi-NMF factorizations and (when present) LLM interpretations for
 These files are the SNMF track only: per-layer MLP directions used to project
 concept features out of `up_proj` / `down_proj`. There is no embedding-matrix
 factorization in this dataset.
-
-`{sibling_model}` features live in [`{sibling_repo}`](https://huggingface.co/datasets/{sibling_repo}).
 
 Layout (same directory scheme used by the training/unlearning pipeline):
 

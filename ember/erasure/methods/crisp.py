@@ -35,7 +35,7 @@ from ember.erasure.config import RunConfig
 from ember.erasure import grid
 from ember.erasure.methods.base import Method, register
 from ember.local_datasets import ConceptDataset
-from ember.models import get_spec, model_family
+from ember.models import model_family
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 
@@ -415,7 +415,7 @@ class CRISPMethod(Method):
                  hp["k_features"], hp["alpha"], hp["lr"], layer_range,
                  common.method_cfg.lora_targets)
         # Qwen3.5 DeltaNet state must not be cached while LoRA backprop runs.
-        if get_spec(common.model_name).is_qwen35:
+        if model_family(common.model_name) == "qwen":
             self._crisp.model.config.use_cache = False
         with torch.enable_grad():
             unlearn_lora(crisp=self._crisp,

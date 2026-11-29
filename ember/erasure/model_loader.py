@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Optional, Tuple
+from typing import Any, Tuple
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -51,7 +51,7 @@ def load_hf_model(
     tokenizer.pad_token = tokenizer.eos_token
 
     spec = get_spec(model_name)
-    if spec.is_qwen35:
+    if spec.family == "qwen":
         # Published Qwen3.5 checkpoints are multimodal. Load text-only weights.
         from transformers import AutoConfig, Qwen3_5ForCausalLM
 

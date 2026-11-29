@@ -8,8 +8,9 @@ Supported families:
 
 - ``gemma``: Gemma-2 instruct models.
 - ``llama``: Llama-3 instruct models.
-- ``qwen``: Qwen models. Only Qwen3.5 checkpoints need text-only loading and
-  have DeltaNet layers.
+- ``qwen``: Qwen3.5 (the repo uses Qwen/Qwen3.5-2B). Its published checkpoints
+  are multimodal and load text-only, and it has DeltaNet layers. Other Qwen
+  versions are not supported.
 
 Keep this module free of heavy imports.
 """
@@ -19,8 +20,12 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 FAMILIES = ("gemma", "llama", "qwen")
-# Order matters only for names containing more than one family token.
-_MATCH_ORDER = ("qwen", "llama", "gemma")
+# Substrings that identify each family, checked in this order.
+_MATCHERS = (
+    ("qwen", ("qwen3.5", "qwen3_5")),
+    ("llama", ("llama",)),
+    ("gemma", ("gemma",)),
+)
 
 
 def model_family(model_name: str, *, strict: bool = True) -> Optional[str]:
@@ -29,12 +34,12 @@ def model_family(model_name: str, *, strict: bool = True) -> Optional[str]:
     With ``strict=False`` an unrecognised name returns None instead of raising.
     """
     name = str(model_name).lower()
-    for family in _MATCH_ORDER:
-        if family in name:
+    for family, tokens in _MATCHERS:
+        if any(t in name for t in tokens):
             return family
     if strict:
-        raise ValueError(f"Unsupported model {model_name!r}: expected a name containing "
-                         f"one of {FAMILIES}")
+        raise ValueError(f"Unsupported model {model_name!r}: expected Gemma-2, Llama-3 or "
+                         "Qwen3.5")
     return None
 
 
@@ -42,12 +47,6 @@ def model_family(model_name: str, *, strict: bool = True) -> Optional[str]:
 class ModelSpec:
     name: str
     family: str
-
-    @property
-    def is_qwen35(self) -> bool:
-        """Qwen3.5: multimodal checkpoints loaded text-only, with DeltaNet layers."""
-        n = self.name.lower()
-        return "qwen3.5" in n or "qwen3_5" in n
 
     @property
     def unties_lm_head(self) -> bool:

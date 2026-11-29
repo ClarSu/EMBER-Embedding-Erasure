@@ -1,7 +1,7 @@
 """Model wrapper for generation-based evaluation."""
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import torch
 
@@ -28,8 +28,9 @@ class WrappedHFModel:
     def is_it(self) -> bool:
         return self.it
 
-    def _family(self) -> Optional[str]:
-        return model_family(self.tokenizer_name(), strict=False)
+    def _family(self) -> str:
+        """Model family from the tokenizer's name; unsupported models raise ValueError."""
+        return model_family(self.tokenizer_name())
 
     def _is_llama(self) -> bool:
         return self._family() == "llama"
