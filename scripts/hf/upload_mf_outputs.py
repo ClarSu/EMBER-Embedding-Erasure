@@ -14,10 +14,10 @@ Model repos (used when ``--repo-name`` / ``--repo-id`` are omitted):
 
 Example:
 
-    python scripts/upload_mf_outputs.py --username shirasko --public \\
+    python scripts/hf/upload_mf_outputs.py --username shirasko --public \\
         --models Qwen_Qwen3.5-2B
 
-    python scripts/upload_mf_outputs.py --username shirasko --dry-run \\
+    python scripts/hf/upload_mf_outputs.py --username shirasko --dry-run \\
         --models Qwen_Qwen3.5-2B
 
 Download:
@@ -38,7 +38,7 @@ from pathlib import Path
 from ember.display import short_path
 from ember.env import load_env
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ROOT = REPO_ROOT / "mf_outputs"
 KINDS = ("pickles", "csvs", "interpretations")
 SKIP_SUFFIXES = {".part", ".tmp", ".log"}

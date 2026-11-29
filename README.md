@@ -207,6 +207,17 @@ python -m ember.reporting seed-scores  # per-config scores and mean/std for one 
 python -m ember.reporting compare      # reproduce runs vs configs/reproduce/selected_hyperparameters.yaml
 ```
 
+### Publishing to the Hugging Face Hub
+
+`scripts/hf/` holds the publishing tools; run each with `--help` for its options:
+- `upload.py`: uploads unlearned checkpoints with generated model cards. There is a SLURM
+  example in `slurm/upload.slurm`.
+- `refresh_readmes.py`: regenerates the model cards of checkpoints already on the Hub.
+- `setup_collection.py`: maintains the Hub collection.
+- `upload_mf_outputs.py`: uploads SNMF features from `mf_outputs/`. This is how the
+  Qwen3.5 features reach the Hub; set `EMBER_FEATURES_REPO` to download them with
+  `features_source: hf`.
+
 ## Citation
 
 ```bibtex
